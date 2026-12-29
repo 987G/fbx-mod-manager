@@ -32,7 +32,7 @@ pub(crate) fn device(p: &str) -> bool {
 }
 
 /// Why an entry must not be unpacked; None when it is safe.
-fn problem(entry: &Entry, seen: &mut BTreeSet<String>) -> Option<&'static str> {
+pub(crate) fn problem(entry: &Entry, seen: &mut BTreeSet<String>) -> Option<&'static str> {
     let name = entry.name.as_str();
     if name.contains('\\') {
         return Some("a backslash in its path");
@@ -108,7 +108,7 @@ pub fn changes_program(data: &[u8]) -> bool {
     zip::entries(data).is_ok_and(|all| all.iter().any(code))
 }
 
-fn recycle(path: &Path) -> Res<()> {
+pub(crate) fn recycle(path: &Path) -> Res<()> {
     let from: Vec<u16> = path.as_os_str().encode_wide().chain([0, 0]).collect(); // the list ends with two zeros
     // SAFETY: a struct of plain numbers and pointers, for which all zeros is valid.
     let mut job: SHFILEOPSTRUCTW = unsafe { std::mem::zeroed() };

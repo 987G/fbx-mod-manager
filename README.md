@@ -39,7 +39,6 @@ pick no songs if you don't want that; the other mods don't use it.
 | **Simulation++ Beta** | Pitchers throw their real pitches: speed, break, spots and mix. Computer hitters swing and miss like real ones, umpires call the real zone, fielders stand where real ones do, and balls fly off the bat like real ones. In a franchise, young players grow by their potential. Every part has its own switch |
 | **Equipment+** | Pitchers wear their sleeve and wrist guards on the mound, batters and runners keep their wrist guards on |
 | **Longer Leash** | A starter who is pitching well may stay in for the 8th and 9th innings |
-| **Stuff Counts** | A pitcher's overall rating counts how fast he throws and how much his pitches break |
 
 Game fixes (SETTINGS, on by default): the crowd and the announcers are no longer silent after a Road to the Show debut.
 
@@ -61,16 +60,17 @@ The mods are all off when you start the manager for the first time. What each pa
   FastballX, it changes nothing and says so.
 - **Rosters:** no finished rosters come with it. ADD A ROSTER takes one you have as files, also from the Switch version; a roster you saved
   inside the game can't be added. A franchise or career you already started keeps its own roster unless you change it.
-- **Real pitching motions:** a download of its own. They replace three of the game's animation files; ALL OFF puts your own files back.
+- **Real pitching motions:** a download of 120 MB, started with DOWNLOAD THEM on the card of Simulation++. They replace three of the game's animation files; ALL OFF puts your own files back.
   Franchises and careers you save with the real motions remember them. With Simulation++ off or removed, those pitchers, and that can be most of the league, throw with a standard windup until you switch it on again.
   In the game's player editor, those pitchers have their own delivery, marked (Pitching++).
 - **Pitch mix:** if the game says that a pitcher's pitch usage doesn't add up to 100% when you save him in the player editor, choose Auto Fix Up.
 - **Going back:** press ALL OFF, which switches the game fixes off too, then delete the manager's folder. Don't delete the folder while a mod is on: the
   original parts of your game are kept in it.
-- **New version:** press ALL OFF in the old manager and close it, unzip the new one over the old folder and let Windows replace
-  the files. Your songs, rosters, sets and settings stay.
+- **New version:** from 0.6.8 on, the manager looks on this page for a new version when it starts and gets it ready. Press **UPDATE** beside PLAY
+  and your mods stay switched as they were. Nothing about you or your game is sent, and SETTINGS has a switch for it.
+  From an older version: close it, unzip the new one into a folder of its own and start it. It offers to move your mods, songs, rosters and settings over.
 - **Something is wrong?** REPORT A PROBLEM in the manager makes a zip with its logs. It leaves out your saves and tries to take out your
-  user name and folders; have a look inside before you attach it to an [issue](../../issues). Nothing is uploaded by the program.
+  user name and folders; have a look inside before you attach it to an [issue](../../issues). The program uploads nothing.
 
 ## Building it yourself
 

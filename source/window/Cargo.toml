@@ -1,6 +1,6 @@
 [package]
 name = "fbx-window"
-version = "0.6.7"
+version = "0.6.8"
 edition = "2024"
 
 [dependencies]
@@ -14,7 +14,7 @@ serde = { version = "1", features = ["derive"] }
 serde_json = "1.0.157"
 
 [features]
-trial = []
+trial = ["ps5-mods/trial"]
 
 [profile.release]
 strip = true

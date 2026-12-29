@@ -1770,7 +1770,7 @@ fn a_second_manager_keeps_its_hands_off() {
     let before = fs::read(r.file("Y")).unwrap();
     for name in ["one", "two"] {
         let e = r.second().install(name).unwrap_err();
-        assert!(e.contains(&r.0.join("home").display().to_string()) && e.contains("press ALL OFF"), "{e}");
+        assert!(e.contains(&r.0.join("home").display().to_string()) && e.contains("offers to move them here"), "{e}");
     }
     assert_eq!(fs::read(r.file("Y")).unwrap(), before);
     assert!(!r.0.join("home two/originals").exists(), "the first one's file was not kept as an original");
@@ -1794,9 +1794,6 @@ fn a_second_manager_and_simulation() {
     assert!(r.second().install(SIM).unwrap_err().contains("another FBX Mod Manager folder: "));
     // the first one is from before the note
     fs::remove_file(r.fbx("FBX Mod Manager.txt")).unwrap();
-    for name in [SIM, "one"] {
-        assert!(r.second().install(name).unwrap_err().contains("Simulation++ from another FBX Mod Manager folder"), "{name}");
-    }
     assert_eq!(there(), before);
     // the first one itself is not disturbed, and leaves its note at the next start of the game
     r.loader().before_play().unwrap();
@@ -1889,4 +1886,67 @@ fn all_off_leaves_no_list_of_wishes() {
     fs::write(r.fbx("simulation.ini"), "a=0\nb=1\n").unwrap();
     r.loader().all_off().unwrap();
     assert_eq!(r.wishes(), "a=0\nb=1\n");
+}
+
+// ---- a new version in a folder of its own
+
+#[test]
+fn moving_in_from_the_old_folder() {
+    let r = Rig::sim("take");
+    r.add("mine", &[("A/Y.BIN", "mineY")]);
+    let parts: Vec<String> = r.loader().show_parts(SIM).unwrap().unwrap().1.into_iter().filter(|p| p.part.ready).map(|p| p.part.id).collect();
+    r.loader().install(SIM).unwrap();
+    r.loader().install("mine").unwrap();
+    r.loader().set_parts(SIM, &[(parts[parts.len() - 1].clone(), false)].into()).unwrap();
+    r.loader().save_set("mine").unwrap();
+    fs::create_dir_all(r.0.join("home/music/songs")).unwrap();
+    fs::write(r.0.join("home/music/songs/a.mp3"), "song").unwrap();
+    let on = |l: &Loader| l.show_parts(SIM).unwrap().unwrap().1.into_iter().filter(|p| p.part.ready && p.on).map(|p| p.part.id).collect::<Vec<_>>();
+    assert!(on(&r.loader()).len() > 1);
+    let (before, y) = (on(&r.loader()), fs::read(r.file("Y")).unwrap());
+    let mut new = r.second();
+    // the new one brings a newer library
+    fs::write(r.0.join("home two/mods").join(SIM).join("native/version.dll"), "newer library").unwrap();
+    assert!(new.other_manager()["home"].as_str().unwrap().ends_with("home"));
+    assert!(new.take_over().unwrap().is_empty());
+    let new = r.second();
+    assert_eq!((new.mode("mine"), new.mode(SIM), on(&new)), (Ok(Mode::On), Ok(Mode::On), before), "the same mods with the same switches");
+    assert_eq!((fs::read(r.file("Y")).unwrap(), fs::read(r.fbx("version.dll")).unwrap()), (y, b"newer library".to_vec()));
+    assert!(r.note().contains("home two") && new.other_manager()["home"].is_null());
+    assert!(new.sets().unwrap().contains_key("mine") && r.0.join("home two/music/songs/a.mp3").exists() && r.0.join("home/music/songs/a.mp3").exists());
+    // nothing of the old one is left, and the originals are right
+    assert_eq!((r.loader().mode("mine"), r.loader().mode(SIM)), (Ok(Mode::Off), Ok(Mode::Off)));
+    r.second().all_off().unwrap();
+    assert_eq!((fs::read(r.file("Y")).unwrap(), r.fbx("version.dll").exists(), r.note().as_str()), (b"origY".to_vec(), false, ""));
+    assert!(r.second().take_over().unwrap().is_empty(), "nobody to take over from");
+}
+
+#[test]
+fn moving_in_after_the_old_folder_was_deleted() {
+    let r = Rig::sim_own("orphan");
+    let lib = |home: &str, text: &str| fs::write(r.0.join(home).join("mods").join(SIM).join("native/version.dll"), text).unwrap();
+    lib("home", "MZ Simulation++ for PS5 0.1");
+    r.second();
+    lib("home two", "MZ Simulation++ for PS5 0.2");
+    r.loader().install(SIM).unwrap();
+    for name in ["PITCHERSLIDE.XBN", "settings.txt"] { fs::write(r.fbx("simpp").join(name), "x").unwrap(); }
+    for own in fs::read_dir(r.fbx("simpp")).unwrap().flatten().filter(|e| e.file_name() != "settings.txt" && e.file_name() != "PITCHERSLIDE.XBN") { fs::remove_file(own.path()).unwrap(); }
+    fs::rename(r.0.join("home"), r.0.join("bin")).unwrap();
+    // what a start finds, and ALL OFF without it
+    let dll = fs::read(r.fbx("version.dll")).unwrap();
+    assert!(r.second().left_behind().unwrap()[0].contains("folder that is gone") && !r.fbx("version.dll").exists());
+    assert!(r.second().left_behind().unwrap().is_empty());
+    fs::write(r.fbx("version.dll"), &dll).unwrap();
+    r.second().all_off().unwrap();
+    assert!(!r.fbx("version.dll").exists(), "ALL OFF is off");
+    fs::write(r.fbx("version.dll"), &dll).unwrap();
+    r.second().install(SIM).unwrap();
+    assert_eq!((r.second().mode(SIM), fs::read(r.fbx("version.dll")).unwrap()), (Ok(Mode::On), b"MZ Simulation++ for PS5 0.2".to_vec()));
+    assert!(r.fbx("simpp/settings.txt").exists(), "the player's own");
+    r.second().all_off().unwrap();
+    assert!(!r.fbx("version.dll").exists());
+    // a library of somebody else is never touched
+    fs::write(r.fbx("version.dll"), "a mod loader").unwrap();
+    assert!(r.second().install(SIM).is_err());
+    assert_eq!(fs::read(r.fbx("version.dll")).unwrap(), b"a mod loader");
 }

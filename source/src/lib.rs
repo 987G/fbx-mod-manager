@@ -20,17 +20,21 @@ mod import;
 mod le90;
 pub mod motions;
 mod music;
+mod net;
 mod other;
 mod parts;
 mod picture;
 pub mod port;
 mod report;
+mod retired;
 mod roster;
 mod running;
 mod saves;
 mod sets;
+mod take;
 pub mod sha256;
 mod share;
+mod update;
 mod zip;
 
 use std::collections::{BTreeMap, BTreeSet};
@@ -653,7 +657,7 @@ impl Loader {
             if let Some(other) = self.code_rival(&name, &places)? {
                 return Err(format!("{name} and {other} both change the same place in the game. Turn off {other} first."));
             }
-            return code::switch(&self.program(), &self.home.join("originals").join("program"), held, &places, true);
+            return code::switch(&self.program(), &self.home.join("originals").join("program"), self.game().ok().as_deref(), held, &places, true);
         }
         let places = self.data(&name)?;
         if !places.is_empty() {
@@ -731,7 +735,7 @@ impl Loader {
             if self.mode(&name)? == Mode::Off {
                 return Ok(0);
             }
-            return code::switch(&self.program(), &self.home.join("originals").join("program"), held, &places, false);
+            return code::switch(&self.program(), &self.home.join("originals").join("program"), self.game().ok().as_deref(), held, &places, false);
         }
         let places = self.data(&name)?;
         if !places.is_empty() {

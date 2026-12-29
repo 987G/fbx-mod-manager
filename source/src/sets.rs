@@ -154,6 +154,8 @@ impl Loader {
         let to = Set { mods: now.mods.keys().map(|name| (name.clone(), false)).collect(), fixes: Some(false), ..Set::default() }; // the game as it was made
         let count = self.reach(&to)?;
         self.sweep()?;
+        if self.orphan() { self.clear_orphan()?; }
+        if let Some(how) = self.lost_motions() { return Err(format!("Everything else is off. {how}")) }
         Ok((count, left))
     }
 
@@ -193,6 +195,14 @@ impl Loader {
     }
 
     /// Keeps the switches of now under this name; a set of that name is replaced.
+    /// A mod that is gone is no longer in anybody's sets, so none of them says that it is missing.
+    pub(crate) fn forget_in_sets(&self, name: &str) -> Res<()> {
+        let mut all = self.sets()?;
+        let count = all.values_mut().filter_map(|set| set.mods.remove(name)).count();
+        if count > 0 { self.write_sets(&all)?; }
+        Ok(())
+    }
+
     pub fn save_set(&self, name: &str) -> Res<()> {
         let name = name.trim();
         if name.is_empty() || name.chars().count() > 40 || name.contains(char::is_control) {

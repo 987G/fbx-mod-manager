@@ -58,6 +58,9 @@ impl Back {
         }, then);
     }
 
+    /// Something for the core alone, in line with the other changes.
+    pub fn quiet<T>(&self, work: impl FnOnce(&std::path::Path) -> Res<T>) -> Res<T> { let _turn = self.turn.lock().unwrap_or_else(PoisonError::into_inner); work(&self.home) }
+
     /// Ends only once no change is half done.
     pub fn finish(&self) { drop(self.turn.lock().unwrap_or_else(PoisonError::into_inner)); }
 
@@ -138,7 +141,7 @@ impl Back {
         // Windows' own dialog can stand open for long, and nothing else has to wait for it
         let _turn = (what != "fastballx/choose").then(|| self.turn.lock().unwrap_or_else(PoisonError::into_inner));
         match what {
-            "motions/add" | "motions/remove" => return crate::motions::core(&self.home, what, body).unwrap_or_else(|| Err("This manager can't do that yet.".into())),
+            "motions/add" | "motions/remove" | "motions/get" => return crate::motions::core(&self.home, what, body).unwrap_or_else(|| Err("This manager can't do that yet.".into())),
             "state" => return self.state(),
             "running" => return Ok(json!({"running": self.game(&Loader::new(&self.home)?).0})),
             "switch" => {

@@ -26,7 +26,8 @@ const DLL: &str = "version.dll";
 /// FastballX's own copy of the game's list of files and their sizes.
 const LIST: &str = "app0/FILELIST_PS5.BIN";
 /// The folder beside the library for files of its own. The library also writes there itself.
-const OWN: &str = "simpp";
+pub(crate) const OWN: &str = "simpp";
+pub(crate) const WISHES: &str = talk::WISHES;
 /// Part id -> on.
 pub(crate) type Wishes = BTreeMap<String, bool>;
 /// File systems round times: a report this much older than the start still counts as from that start.

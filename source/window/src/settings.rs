@@ -98,7 +98,7 @@ pub fn choose_files(filter: &str, title: &str) -> Vec<PathBuf> {
 }
 
 pub const HINT: Type = ty(Cut::Body, 13.0, Color32::from_rgba_premultiplied(168, 168, 168, 168)).line(1.35);
-const PANEL_NOTE: Type = ty(Cut::Body, 15.0, SOFT).line(1.4);
+pub const PANEL_NOTE: Type = ty(Cut::Body, 15.0, SOFT).line(1.4);
 
 pub fn said(ui: &mut Ui, s: &Said) { if !s.0.is_empty() { ui.add_space(10.0); words(ui, &s.0, ty(Cut::Body, 16.0, s.color()).line(1.3)); } }
 
@@ -267,6 +267,8 @@ impl App {
                 words(ui, "ALL OFF switches this off too, because it brings back the original game. ALL ON or a set of mods brings it back.", PANEL_NOTE);
                 said(ui, &app.set.fixes_said);
             });
+
+            self.set_box(ui, "UPDATES", |app, ui| app.updates_box(ui));
 
             self.set_box(ui, "SAVE BACKUPS", |app, ui| {
                 note(ui, "The manager copies your saves before the first game with other mods, and before the first game with a new version of a mod made of parts. Of the first kind it keeps the newest 3, of the second the newest 5, and 3 of those it makes before a restore. The ones you make with BACK UP NOW stay until you delete them.");

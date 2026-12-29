@@ -1305,3 +1305,71 @@ fn an_added_roster_in_the_choice_of_another_mod() {
     assert!(r.act("roster/remove", json!({"id": "Added one"})).unwrap_err().contains("picked on HOME"));
     assert!(r.act("roster/remove", json!({"id": "Base"})).is_err());
 }
+
+// ---- a mod that no longer comes with the manager
+
+#[test]
+fn a_mod_of_ours_that_is_gone() {
+    use md5::{Digest, Md5};
+    let made = |name: &str| { let r = Rig::new(name); fs::write(r.0.join("fbx/game/mlb26.exe"), program()).unwrap(); r.put("home/mods/Old/mod.json", DOC); r.put("home/mods/Old/code.json", CODE); r };
+    let sum = |text: &str| Md5::digest(text.as_bytes()).iter().map(|b| format!("{b:02x}")).collect::<String>();
+    let (ours, other) = (sum(CODE), sum("else"));
+    let exe = |r: &Rig| fs::read(r.0.join("fbx/game/mlb26.exe")).unwrap();
+    // on, and in a set: off, away, and the set has no word about it
+    let r = made("goneon");
+    r.loader().install("Old").unwrap();
+    assert!(exe(&r) != program());
+    r.act("sets/save", json!({"name": "one"})).unwrap();
+    assert_eq!(r.loader().retire_these(&[("Old", &[&ours], "It is gone.", "")]).unwrap(), ["It is gone."]);
+    assert!(exe(&r) == program() && !r.there("home/mods/Old") && !r.mods().contains(&"Old".to_string()));
+    assert_eq!(r.act("sets/use", json!({"name": "one"})), Ok(json!({"missing": []})));
+    assert!(r.loader().retire_these(&[("Old", &[&ours], "It is gone.", "")]).unwrap().is_empty(), "said once");
+    // taken away by hand before: nothing is said, and the sets forget it
+    let r = made("gonebefore");
+    r.act("sets/save", json!({"name": "one"})).unwrap();
+    fs::remove_dir_all(r.0.join("home/mods/Old")).unwrap();
+    assert!(r.loader().retire_these(&[("Old", &[&ours], "x", "")]).unwrap().is_empty());
+    assert_eq!(r.act("sets/use", json!({"name": "one"})), Ok(json!({"missing": []})));
+    // the same with it still in the game: its places are known without the folder
+    let r = made("goneleft");
+    r.loader().install("Old").unwrap();
+    fs::remove_dir_all(r.0.join("home/mods/Old")).unwrap();
+    assert!(exe(&r) != program());
+    assert_eq!(r.loader().retire_these(&[("Old", &[&ours], "x", CODE)]).unwrap(), ["x"]);
+    assert!(exe(&r) == program());
+    assert!(r.loader().retire_these(&[("Old", &[&ours], "x", CODE)]).unwrap().is_empty(), "said once");
+    // off: only away
+    let r = made("goneoff");
+    assert_eq!(r.loader().retire_these(&[("Old", &[&ours], "x", "")]).unwrap().len(), 1);
+    assert!(exe(&r) == program() && !r.there("home/mods/Old"));
+    // somebody else's mod of that name, and ours with something added: left alone, on as it was
+    let r = made("goneother");
+    r.loader().install("Old").unwrap();
+    assert!(r.loader().retire_these(&[("Old", &[&other], "x", "")]).unwrap().is_empty());
+    r.put("home/mods/Old/notes.txt", "mine");
+    assert!(r.loader().retire_these(&[("Old", &[&ours], "x", "")]).unwrap().is_empty());
+    assert!(r.there("home/mods/Old") && r.on() == ["Old"]);
+    assert_eq!(r.act("mods/retire", json!({})), Ok(json!({"said": []})));
+}
+
+/// The old numbers of a mod lie in the manager's folder. When that was deleted, they come out of the game's own program.
+#[test]
+fn old_numbers_from_the_game_itself() {
+    let r = Rig::new("lostnumbers");
+    fs::write(r.0.join("fbx/game/mlb26.exe"), program()).unwrap();
+    let fnv = |b: &[u8]| b.iter().fold(0xcbf2_9ce4_8422_2325u64, |h, x| (h ^ u64::from(*x)).wrapping_mul(0x100_0000_01b3));
+    r.put("home/mods/Sum/mod.json", DOC);
+    r.put("home/mods/Sum/code.json", &CODE.replace("\"0203\"", &format!("\"fnv64:{:016x}\"", fnv(&[2, 3]))));
+    let exe = || fs::read(r.0.join("fbx/game/mlb26.exe")).unwrap();
+    r.loader().install("Sum").unwrap();
+    fs::remove_dir_all(r.0.join("home/originals")).unwrap();
+    let on = exe();
+    assert!(r.loader().uninstall("Sum").unwrap_err().contains("not in the originals folder any more"));
+    let mut game = vec![0u8; 0x6980 + 0x1100];
+    fs::write(r.0.join("game/eboot.bin"), &game).unwrap();
+    assert!(r.loader().uninstall("Sum").is_err() && exe() == on, "other numbers than the mod names are not taken");
+    game[0x6980 + 4098..][..2].copy_from_slice(&[2, 3]);
+    fs::write(r.0.join("game/eboot.bin"), &game).unwrap();
+    r.loader().uninstall("Sum").unwrap();
+    assert!(exe() == program());
+}

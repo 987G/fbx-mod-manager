@@ -33,7 +33,7 @@ fn decoded(text: &str) -> String {
 
 /// A line for the manager's log: what was asked for and how it ended.
 pub fn log(home: &Path, what: &str, body: &[u8], result: &Res<Value>) {
-    if result.is_ok() && ["saves", "music", "sets", "report/file", "careers", "roster", "roster/player", "roster/see", "running/list", "running/open", "running/player", "fastballx/where", "fixes", "picture", "motions", "motions/is", "motions/progress"].contains(&what) {
+    if result.is_ok() && ["saves", "music", "sets", "report/file", "careers", "roster", "roster/player", "roster/see", "running/list", "running/open", "running/player", "fastballx/where", "fixes", "picture", "manager/other", "update/check", "motions", "motions/is", "motions/progress"].contains(&what) {
         return; // only looked at
     }
     // a zip is never written out, whatever its size, nor is anything that is not plain text
@@ -177,6 +177,14 @@ pub fn act(home: &Path, what: &str, body: &[u8]) -> Option<Res<Value>> {
             None => Err("Type a whole number of tokens, 1 or more.".into()),
         },
         "roster" => Loader::new(home).and_then(|loader| loader.roster_state()),
+        "update/check" => Loader::new(home).and_then(|loader| loader.update_check()),
+        "update/finish" => Loader::new(home).and_then(|mut loader| loader.update_finish()).map(|said| json!({"said": said})),
+        "update/get" => Loader::new(home).and_then(|loader| loader.update_get()),
+        "motions/get" => Loader::new(home).and_then(|mut loader| loader.motions_get()),
+        "manager/left" => Loader::new(home).and_then(|loader| loader.left_behind()).map(|said| json!({"said": said})),
+        "manager/other" => Loader::new(home).map(|loader| loader.other_manager()),
+        "manager/take" => Loader::new(home).and_then(|mut loader| loader.take_over()).map(|said| json!({"said": said})),
+        "mods/retire" => Loader::new(home).and_then(|mut loader| loader.retire()).map(|said| json!({"said": said})),
         "roster/see" => Loader::new(home).and_then(|loader| loader.roster_see(&places(&wish))),
         "roster/add" => Loader::new(home).and_then(|mut loader| loader.roster_add(&places(&wish), &text("name"))),
         "roster/remove" => Loader::new(home).and_then(|mut loader| loader.roster_remove(&text("id"))).map(|name| json!({"name": name})),

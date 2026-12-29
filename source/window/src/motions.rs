@@ -12,8 +12,6 @@ use crate::look::*;
 use crate::settings::choose_files;
 use crate::{App, Tone, text};
 
-const PAGE: &str = "https://github.com/987G/fbx-mod-manager/releases";
-
 #[derive(Default)]
 pub struct Motions { run: Option<Run>, problem: String }
 struct Run { step: String, done: f32, asked: Instant, waiting: bool }
@@ -37,12 +35,17 @@ impl App {
         self.back.beside(|_| choose_files("The pitching motions (fbxmotions)\0*.fbxmotions\0", "Choose the file with the pitching motions"), |app, files| if let Some(path) = files.into_iter().next() { app.add_motions(path); });
     }
 
-    pub fn add_motions(&mut self, path: PathBuf) {
+    pub fn mot_idle(&self) -> bool { self.mot.run.is_none() }
+
+    /// Downloads the newest file and builds it.
+    fn get_motions(&mut self) { self.build_motions("motions/get", json!({})); }
+    pub fn add_motions(&mut self, path: PathBuf) { self.build_motions("motions/add", json!({"path": path})); }
+    fn build_motions(&mut self, what: &str, body: Value) {
         if !self.free() || self.sheet.is_some() { return }
         self.begin("Building the pitching motions from your game's own files …");
         self.mot.problem.clear();
         self.mot.run = Some(Run { step: "Starting".into(), done: 0.0, asked: Instant::now(), waiting: false });
-        self.back.call("motions/add", json!({"path": path}), Box::new(|app, got| {
+        self.back.call(what, body, Box::new(|app, got| {
             app.mot.run = None;
             app.mot.problem = got.as_ref().err().cloned().unwrap_or_default(); // stands in the box until the next try
             app.end(move |app| match got {
@@ -101,8 +104,9 @@ impl App {
             match state {
                 "in" => about(ui, "Pitchers throw with their own windup, arm angle and release. ALL OFF gives your game its own files back."),
                 "there" => about(ui, "They are ready, but not in the game. Switch Simulation++ and its part Deliveries on to use them."),
-                _ => about(ui, "Pitchers throw with their own windup, arm angle and release. It is a separate download. The manager builds the motions on your PC from your game's own files, and needs about 2 GB of free space for it. Franchises and careers you save with them remember them: with Simulation++ off, those pitchers throw with a standard windup until you switch it on again."),
+                _ => about(ui, "Pitchers throw with their own windup, arm angle and release. They are a separate download of 120 MB. The manager builds the motions on your PC from your game's own files, and needs about 2 GB of free space for it. Franchises and careers you save with them remember them: with Simulation++ off, those pitchers throw with a standard windup until you switch it on again."),
             }
+            if problem.is_empty() && self.newer_motions() { ui.add_space(8.0); words(ui, "There are newer ones.", NOTE.color(MINT)); }
             if !problem.is_empty() { ui.add_space(8.0); words(ui, &problem, NOTE.color(WARN)); }
             if let Some(size) = size.filter(|_| ["in", "there"].contains(&state)) { ui.add_space(4.0); about(ui, &format!("They take {} in the manager's folder.", gigabytes(size))); }
             ui.add_space(10.0);
@@ -111,15 +115,16 @@ impl App {
                 let built = ["in", "there"].contains(&state);
                 if built && button(ui, &self.runs, "motions-remove", "REMOVE THEM", Kind::Ghost, true, free).clicked() { act = 3; }
                 // with a fault in what is built, the way to another file stays open
-                if !built || !text(v, "problem").is_empty() {
-                    if button(ui, &self.runs, "motions-add", "ADD THE FILE", Kind::Mint, true, free).on_hover_text("Choose the file you downloaded. You can drop it onto this window too.").clicked() { act = 1; }
-                    if button(ui, &self.runs, "motions-get", "OPEN THE DOWNLOAD PAGE", Kind::Ghost, true, true).on_hover_text(PAGE).clicked() { act = 2; }
+                if !built || !text(v, "problem").is_empty() || self.newer_motions() {
+                    let label = if built { "GET THE NEW ONES" } else { "DOWNLOAD THEM (120 MB)" };
+                    if button(ui, &self.runs, "motions-down", label, Kind::Mint, true, free).on_hover_text("Downloads them from the manager's page on GitHub and builds them.").clicked() { act = 2; }
+                    if button(ui, &self.runs, "motions-add", "ADD A FILE", Kind::Ghost, true, free).on_hover_text("Choose the file you downloaded. You can drop it onto this window too.").clicked() { act = 1; }
                 }
             });
         });
         match act {
             1 => self.choose_motions(),
-            2 => { let _ = std::process::Command::new("explorer.exe").arg(PAGE).spawn(); }
+            2 => self.get_motions(),
             3 => self.remove_motions(),
             _ => {}
         }

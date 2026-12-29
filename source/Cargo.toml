@@ -1,6 +1,6 @@
 [package]
 name = "ps5-mods"
-version = "0.6.7"
+version = "0.6.8"
 edition = "2024"
 description = "FBX Mod Manager: mods for the PS5 version of MLB The Show 26 under FastballX"
 
@@ -21,7 +21,11 @@ miniz_oxide = "0.8"
 regex-automata = { version = "0.4", default-features = false, features = ["std", "syntax", "meta", "nfa-pikevm", "nfa-backtrack", "unicode-case", "unicode-perl", "unicode-word-boundary", "perf-inline"] }
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
-windows-sys = { version = "0.61", features = ["Win32_Foundation", "Win32_Security_Authentication_Identity", "Win32_Storage_FileSystem", "Win32_System_Registry", "Win32_System_SystemInformation", "Win32_System_Threading", "Win32_System_Com", "Win32_UI_Shell", "Win32_UI_Shell_Common", "Win32_UI_WindowsAndMessaging"] }
+windows-sys = { version = "0.61", features = ["Win32_Foundation", "Win32_Networking_WinHttp", "Win32_Security_Authentication_Identity", "Win32_Storage_FileSystem", "Win32_System_Registry", "Win32_System_SystemInformation", "Win32_System_Threading", "Win32_System_Com", "Win32_UI_Shell", "Win32_UI_Shell_Common", "Win32_UI_WindowsAndMessaging"] }
+
+[features]
+# only for the trials: downloads come from the folder FBX_NET
+trial = []
 
 [profile.release]
 strip = true

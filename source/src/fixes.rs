@@ -70,7 +70,7 @@ impl Loader {
         if now == Mode::Foreign && !on { return Ok(()) } // none of ours is in
         if now == if on { Mode::On } else { Mode::Off } { return Ok(()) }
         let held = self.hold_game_closed()?;
-        code::switch(&self.program(), &self.home.join("originals").join("program"), held, &places, on).map(|_| ())
+        code::switch(&self.program(), &self.home.join("originals").join("program"), self.game().ok().as_deref(), held, &places, on).map(|_| ())
     }
 
     pub fn set_fixes(&mut self, on: bool) -> Res<()> {

@@ -41,7 +41,7 @@ impl Loader {
     }
 
     /// The folder of another manager that still has files in this game.
-    fn other_home(&self) -> Option<PathBuf> {
+    pub(crate) fn other_home(&self) -> Option<PathBuf> {
         self.noted_home().filter(|home| !same(home, &self.home) && has_files_in(home, self.dll_now().as_deref()))
     }
 
@@ -56,22 +56,29 @@ impl Loader {
             if fs::read_to_string(self.note()).ok().as_ref() != Some(&text) {
                 let _ = write_text(&self.note(), &text);
             }
-        } else if self.noted_home().is_some() {
+        } else if self.noted_home().is_some_and(|home| home.is_dir()) {
+            // a folder that is gone may come back from the Recycle Bin: then the note is the way to it
             let _ = fs::remove_file(self.note());
         }
     }
 
     /// Before a mod with files goes in. A mod of this manager being on already says that the game is its own.
     pub(crate) fn no_other_manager(&self) -> Res<()> {
-        let how = "Open the manager there and press ALL OFF. Then switch it on here.";
         if let Some(home) = self.other_home() {
-            return Err(format!("The game already has mods from another FBX Mod Manager folder: {}. {how} Nothing was changed.", home.display()));
+            return Err(format!("The game already has mods from another FBX Mod Manager folder: {}. Close this manager and open it again: it offers to move them here. Nothing was changed.", home.display()));
         }
-        let mine = has_files_in(&self.home, self.dll_now().as_deref()) || self.noted_home().is_some_and(|home| same(&home, &self.home));
-        let theirs = || fs::read(self.dll()).is_ok_and(|dll| dll.windows(LIBRARY.len()).any(|w| w == LIBRARY));
-        if !mine && theirs() {
-            return Err(format!("The game already has Simulation++ from another FBX Mod Manager folder. {how} Nothing was changed."));
-        }
-        Ok(())
+        // that folder is gone, or it no longer knows of it: nobody could switch it off there
+        if self.orphan() { self.clear_orphan() } else { Ok(()) }
     }
+
+    /// Whether the library of Simulation++ in the game belongs to no manager that is still there.
+    pub(crate) fn orphan(&self) -> bool {
+        let mine = has_files_in(&self.home, self.dll_now().as_deref()) || self.noted_home().is_some_and(|home| same(&home, &self.home));
+        !mine && self.other_home().is_none() && fs::read(self.dll()).is_ok_and(|dll| dll.windows(LIBRARY.len()).any(|w| w == LIBRARY))
+    }
+
+    pub(crate) fn drop_note(&self) { let _ = fs::remove_file(self.note()); }
+
+    /// The folder in the note, if it is no longer there.
+    pub(crate) fn gone_home(&self) -> Option<PathBuf> { self.noted_home().filter(|home| !home.is_dir()) }
 }

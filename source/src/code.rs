@@ -15,6 +15,9 @@ use serde::Deserialize;
 use crate::{Mode, Res, at, beside, read_json};
 
 const EXE: &str = "mlb26.exe";
+/// The game's own program, from which FastballX makes the other one. What lies at a place there lies this much further on here.
+const GAME: &str = "eboot.bin";
+const FURTHER: u64 = 0x6980;
 
 #[derive(Deserialize)]
 struct Patch {
@@ -67,6 +70,20 @@ impl Place {
         fs::read(self.kept(folder)).ok().filter(|b| b.len() == self.new.len() && self.is_old(b)).ok_or_else(|| {
             format!("The old bytes of \"{}\" are not in the originals folder any more. Nothing was changed. \
                      Tools > Repair in FastballX builds the program anew, without any code mods.", self.name)
+        })
+    }
+    /// The same when the originals folder has lost them, perhaps with a manager's folder that was deleted: out of the game's
+    /// own program. The checksum says whether they are the right ones.
+    fn before_or_game(&self, folder: &Path, game: Option<&Path>) -> Res<Vec<u8>> {
+        self.before(folder).or_else(|e| {
+            let read = || -> Option<Vec<u8>> {
+                let mut file = File::open(game?.join(GAME)).ok()?;
+                let mut bytes = vec![0; self.new.len()];
+                file.seek(SeekFrom::Start(u64::from(self.rva) + FURTHER)).ok()?;
+                file.read_exact(&mut bytes).ok()?;
+                self.is_old(&bytes).then_some(bytes)
+            };
+            read().ok_or(e)
         })
     }
     /// Keeps the bytes that are here now, before they are changed.
@@ -191,7 +208,7 @@ pub fn mode(folder: &Path, places: &[Place]) -> Res<Mode> {
 
 /// Writes the new or the old bytes. `held` is the open program from `hold_game_closed`, so the game cannot start
 /// meanwhile; `originals` is where bytes the mod does not know itself are kept. The whole program is written beside the old one and swapped in, so a power cut leaves one of the two.
-pub fn switch(folder: &Path, originals: &Path, held: Option<File>, places: &[Place], on: bool) -> Res<usize> {
+pub fn switch(folder: &Path, originals: &Path, game: Option<&Path>, held: Option<File>, places: &[Place], on: bool) -> Res<usize> {
     let path = folder.join(EXE);
     let mut file = held.ok_or("FastballX has not built the game yet. Open FastballX once and let it do that.")?;
     let found = compare(&mut file, places).ok_or("The game's program is not built the way this mod expects. Nothing was changed.")?;
@@ -214,7 +231,7 @@ pub fn switch(folder: &Path, originals: &Path, held: Option<File>, places: &[Pla
                 place.keep(originals, here)?;
                 here.copy_from_slice(&place.new);
             } else {
-                here.copy_from_slice(&place.before(originals)?);
+                here.copy_from_slice(&place.before_or_game(originals, game)?);
             }
             count += 1;
         }

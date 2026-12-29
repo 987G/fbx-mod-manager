@@ -13,6 +13,7 @@ mod rosters;
 mod settings;
 mod smoke;
 mod trial;
+mod updating;
 
 use std::collections::{BTreeMap, HashMap};
 use std::fs::{self, OpenOptions};
@@ -73,6 +74,11 @@ pub struct App {
     mot: motions::Motions,
     /// Tried once a start: a newer version of a mod was unzipped over the one that is on.
     renewed: bool,
+    /// Asked once a start: mods of ours that are gone.
+    retired: bool,
+    upd: updating::Updating,
+    /// Asked once a start: another folder's manager that has its mods in this game.
+    moved: bool,
 }
 
 pub fn text<'a>(v: &'a Value, key: &str) -> &'a str { v[key].as_str().unwrap_or_default() }
@@ -105,7 +111,7 @@ impl App {
         let (back, done) = Back::new(home.to_owned(), ctx.clone());
         let mut app = App { back, done, runs: Runs::new(ctx), smoke: smoke::Smoke::new(ctx), page: Page::Home, state: json!({"mods": [], "game": {}}), loaded: false, picked: String::new(),
             focus_row: true, top_card: true, busy: None, kept: false, news: None, notes: vec![], noted: BTreeMap::new(), asked: 0, status: ("Reading the mods …".into(), Tone::Busy), ask: None,
-            pictures: HashMap::new(), card_height: 400.0, checked: Instant::now(), checking: false, had_focus: true, home: Default::default(), mot: Default::default(), renewed: false, set: Default::default(), sheet: None, sheet_height: 300.0, ros: Default::default(), mus: Default::default() };
+            pictures: HashMap::new(), card_height: 400.0, checked: Instant::now(), checking: false, had_focus: true, home: Default::default(), mot: Default::default(), renewed: false, retired: false, moved: false, upd: Default::default(), set: Default::default(), sheet: None, sheet_height: 300.0, ros: Default::default(), mus: Default::default() };
         app.look();
         app.read_folder(true); // a first start: nothing works before the folder is known
         app
@@ -129,7 +135,7 @@ impl App {
     }
 
     /// From here on no other change can be started, and an older look is not shown any more.
-    pub fn begin(&mut self, words: impl Into<String>) {
+    pub fn begin(&mut self, words: impl Into<String>) { self.upd.news = None;
         self.busy = Some(Instant::now());
         self.asked += 1;
         self.news = None;
@@ -172,7 +178,11 @@ impl App {
         else if let Some((name, old)) = self.mods().iter().find_map(|m| Some((text(m, "name").to_string(), m["older"].as_str()?.to_string()))).filter(|_| last.is_empty()) {
             self.say(format!("The game still has version {old} of {name}. Switch {name} off, then on again."), Tone::Error);
         }
-        else if last.is_empty() { self.say("Ready.", Tone::Plain) } else { self.say(last, Tone::Error) }
+        else if last.is_empty() { self.say(self.upd.news.clone().unwrap_or_else(|| "Ready.".into()), Tone::Plain) } else { self.say(last, Tone::Error) }
+        if !self.updates() { return }
+        self.look_for_update();
+        self.move_in();
+        self.retire();
         self.renew();
     }
 
@@ -185,6 +195,47 @@ impl App {
         self.back.call("running", json!({}), Box::new(|app, got| {
             app.checking = false;
             if app.busy.is_none() && got.is_ok_and(|r| r["running"] == false) { app.look(); }
+        }));
+    }
+
+    /// Somebody unpacked this version beside the old one: it takes the game over, and nobody has to open the old one again.
+    fn move_in(&mut self) {
+        if self.moved || self.busy.is_some() || self.running() || !self.loaded || self.ask.is_some() || self.sheet.is_some() { return }
+        self.moved = true;
+        self.back.call("manager/other", json!({}), Box::new(|app, got| {
+            let Some(home) = got.ok().and_then(|v| v["home"].as_str().map(String::from)) else {
+                app.back.call("manager/left", json!({}), Box::new(|app, got| match got {
+                    Ok(v) => app.tell("YOUR OLD MANAGER FOLDER IS GONE", &v),
+                    Err(e) => app.say(e, Tone::Error),
+                }));
+                return;
+            };
+            app.ask("Move your mods here?", format!("Your mods were switched on in another FBX Mod Manager folder:\n{home}\n\nThis one can take over. The same mods are on afterwards, and your songs, rosters, sets and save backups come along. You don't need the old folder any more after that."), "MOVE THEM HERE", |app, yes| {
+                if !yes || app.busy.is_some() { return }
+                app.job("manager/take", json!({}), "Moving your mods here …".into(), |_, v| {
+                    let more: Vec<String> = v["said"].as_array().into_iter().flatten().filter_map(|t| t.as_str().map(String::from)).collect();
+                    (std::iter::once("Your mods are here now, switched as before.".to_string()).chain(more).collect::<Vec<_>>().join(" "), Tone::Plain)
+                });
+            });
+        }));
+    }
+
+    /// What a start found, on a sheet; two such things share one.
+    fn tell(&mut self, title: &str, v: &Value) {
+        let said: Vec<String> = v["said"].as_array().into_iter().flatten().filter_map(|t| t.as_str().map(String::from)).collect();
+        if !said.is_empty() {
+            match &mut self.sheet { Some(settings::Sheet::Notice(_, all)) => all.extend(said), None => self.sheet = Some(settings::Sheet::Notice(title.into(), said)), Some(_) => self.say(said.join(" "), Tone::Error) }
+        }
+        self.look();
+    }
+
+    /// Mods that no longer come with the manager leave the game and the list. With the game running the next start does it.
+    fn retire(&mut self) {
+        if self.retired || !self.moved || self.busy.is_some() || self.running() || !self.loaded { return }
+        self.retired = true;
+        self.back.call("mods/retire", json!({}), Box::new(|app, got| match got {
+            Ok(v) => app.tell("ONE MOD LESS", &v),
+            Err(e) => app.say(e, Tone::Error),
         }));
     }
 
@@ -314,7 +365,7 @@ impl App {
         let narrow = ui.max_rect().width() < 760.0;
         let play = vec2(if narrow { 170.0 } else { 230.0 }, 64.0);
         let t = ty(Cut::Body, 19.0, if self.status.1 == Tone::Error { WARN } else { TEXT }).line(1.3);
-        let wide = ui.max_rect().width() - 2.0 * gut - play.x - 40.0;
+        let wide = ui.max_rect().width() - 2.0 * gut - play.x - 40.0 - if self.has_update() { 214.0 } else { 0.0 };
         let words = lay(ui, &self.status.0, t, wide - 20.0, Some(8));
         let h = words.size().y.max(play.y) + 22.0;
         egui::Panel::bottom("bar").exact_size(h).show_separator_line(false).frame(egui::Frame::NONE.fill(Color32::from_rgba_unmultiplied(0, 6, 9, 232))).show(ui, |ui| {
@@ -343,6 +394,7 @@ impl App {
             });
             if on { ring(ui, &r, 0.0); }
             trial::seen(ui, "play", rect);
+            self.update_button(ui, rect.left() - 14.0, mid);
             if on && r.clicked() { self.play(); }
         });
     }
@@ -457,7 +509,12 @@ fn run(home: &Path) -> Res<()> {
     })?;
     // the first window keeps this file open for writing; a second start brings the first one to the front
     let note = folder.join("address.txt");
-    let Ok(mut first) = OpenOptions::new().write(true).create(true).truncate(true).share_mode(1).open(&note) else {
+    let open = || OpenOptions::new().write(true).create(true).truncate(true).share_mode(1).open(&note);
+    // after an update the old program needs a moment to end
+    let again = std::env::args().any(|a| a == "--again");
+    let mut first = open();
+    for _ in 0..if again { 150 } else { 0 } { if first.is_ok() { break } std::thread::sleep(Duration::from_millis(100)); first = open(); }
+    let Ok(mut first) = first else {
         if let Some(pid) = fs::read_to_string(&note).ok().and_then(|t| t.trim().parse().ok()) { if cfg!(feature = "trial") { println!("SECOND START, first is {pid}") } else { to_front(pid) } return Ok(()) }
         return Err("FBX Mod Manager is open already. Close its other window first.".into());
     };

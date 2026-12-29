@@ -1,6 +1,6 @@
 # What's in it
 
-FBX Mod Manager 0.6.7, a public beta, for FastballX 0.1.0 or 0.1.1 and game update 01.018.000.
+FBX Mod Manager 0.6.8, a public beta, for FastballX 0.1.0 or 0.1.1 and game update 01.018.000.
 
 ## The manager
 
@@ -71,7 +71,6 @@ The walk-up songs are tested best. A song lasts as long as the game's own music 
 |---|---|
 | Equipment+ 1.1 | Pitchers wear their sleeve and wrist guards on the mound, batters and runners keep their wrist guards on |
 | Longer Leash 1.0 | A starter who is pitching well may also stay in for the 8th and 9th innings |
-| Stuff Counts 1.0 | A pitcher's overall rating counts how fast he throws and how much his pitches break |
 
 ## Not in it
 
