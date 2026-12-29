@@ -14,6 +14,8 @@ use crate::{Loader, Mode, Res, at, collect, import, motions, net, read_json, wri
 
 const OWNER: &str = "/987G/fbx-mod-manager/";
 const PROGRAM: &str = "FBX Mod Manager.exe";
+/// Where the version before the last update stays.
+const BEFORE: &str = "version before";
 /// The one folder in the zip.
 const TOP: &str = "FBX Mod Manager/";
 const LARGEST: u64 = 200 << 20;
@@ -60,6 +62,15 @@ fn same_tree(a: &Path, b: &Path) -> bool {
     x.is_some() && x == y && x.iter().flatten().all(|rel| fs::read(a.join(rel)).is_ok_and(|one| fs::read(b.join(rel)).is_ok_and(|two| one == two)))
 }
 
+fn copy_all(from: &Path, to: &Path) -> std::io::Result<()> {
+    fs::create_dir_all(to)?;
+    for entry in fs::read_dir(from)?.flatten() {
+        let (one, there) = (entry.path(), to.join(entry.file_name()));
+        if one.is_dir() { copy_all(&one, &there)?; } else { fs::copy(&one, &there)?; }
+    }
+    Ok(())
+}
+
 fn folder(home: &Path) -> PathBuf { home.join("update") }
 
 impl Loader {
@@ -79,7 +90,7 @@ impl Loader {
         let ready = new.is_some() && fs::read_to_string(folder(&self.home).join("ready.txt")).ok() == new;
         let built = self.built().and_then(|b| number(&b.version));
         let motions = newest(&all, "Real-Pitching-Motions-", ".fbxmotions").map(|(n, text, a)| json!({"version": text, "size": a.size, "newer": built.is_some_and(|b| n > b)}));
-        Ok(json!({"manager": new, "ready": ready, "motions": motions}))
+        Ok(json!({"manager": new, "ready": ready, "motions": motions, "before": self.update_before()}))
     }
 
     /// Fetches the newest version and unpacks it beside this one. Nothing of what is in use changes.
@@ -117,17 +128,66 @@ impl Loader {
     /// Puts the new program in this one's place; Windows lets a running program be renamed. The caller then starts it and ends.
     pub fn update_swap(&self) -> Res<PathBuf> {
         drop(self.hold_game_closed()?);
+        if self.fastballx_is_open() { return Err("FastballX is open. Close it first, then update.".into()) }
         let (place, own) = (folder(&self.home), self.home.join(PROGRAM));
         if !place.join("ready.txt").is_file() { return Err("The new version is not here yet.".into()) }
-        let (new, old) = (place.join("new").join(PROGRAM), place.join("old.exe"));
+        let (new, old, part) = (place.join("new").join(PROGRAM), place.join("old.exe"), self.home.join("FBX Mod Manager.part"));
+        // whole on the disk first: what is left are two renames
+        let copied = fs::copy(&new, &part).and_then(|_| fs::OpenOptions::new().write(true).open(&part)).and_then(|file| file.sync_all());
+        if let Err(e) = copied {
+            let _ = fs::remove_file(&part);
+            return Err(format!("The new program could not be put in its place ({e}). Nothing was changed."));
+        }
+        write_text(&place.join("from.txt"), env!("CARGO_PKG_VERSION"))?;
         let _ = fs::remove_file(&old);
         at(fs::rename(&own, &old), "move", &own)?;
-        if let Err(e) = fs::copy(&new, &own) {
-            let _ = fs::remove_file(&own);
+        #[cfg(feature = "trial")]
+        if std::env::var("FBX_BETWEEN").is_ok() { std::thread::sleep(std::time::Duration::from_secs(4)); }
+        if let Err(e) = fs::rename(&part, &own) {
             let _ = fs::rename(&old, &own);
+            let _ = fs::remove_file(&part);
             return Err(format!("The new program could not be put in its place ({e}). Nothing was changed."));
         }
         Ok(own)
+    }
+
+    fn fastballx_is_open(&self) -> bool {
+        let program = self.config.fastballx.join("FastballX.exe");
+        fs::OpenOptions::new().write(true).open(program).is_err_and(|e| e.raw_os_error() == Some(32)) // 5 is a folder without the right to write, not an open program
+    }
+
+    /// The version before the last update, if it is still here.
+    pub fn update_before(&self) -> Option<String> {
+        let kept = self.home.join(BEFORE);
+        let version = fs::read_to_string(kept.join("version.txt")).ok()?;
+        (kept.join(PROGRAM).is_file() && number(&version).is_some()).then_some(version)
+    }
+
+    /// Back to the version before: it is made ready like a new one, and goes in the same way.
+    pub fn update_back(&self) -> Res<PathBuf> {
+        let Some(version) = self.update_before() else { return Err("The version before is no longer here.".into()) };
+        drop(self.hold_game_closed()?);
+        if self.fastballx_is_open() { return Err("FastballX is open. Close it first.".into()) }
+        let (place, kept) = (folder(&self.home), self.home.join(BEFORE));
+        if place.join("was.json").exists() { return Err("The last update is not finished yet. Start the manager again.".into()) }
+        if place.exists() { at(fs::remove_dir_all(&place), "clear", &place)?; }
+        let new = place.join("new");
+        at(copy_all(&kept, &new), "copy", &kept)?;
+        let _ = fs::remove_file(new.join("version.txt"));
+        write_text(&place.join("ready.txt"), &version)?;
+        self.update_swap()
+    }
+
+    /// What the update took out stays here as the version before.
+    fn keep_before(&self, place: &Path) -> std::io::Result<()> {
+        let (old, kept) = (place.join("old.exe"), self.home.join(BEFORE));
+        let version = fs::read_to_string(place.join("from.txt")).unwrap_or_else(|_| "0.6.8".into()); // the only one that did not say
+        if !old.is_file() { return Ok(()) }
+        if kept.exists() { fs::remove_dir_all(&kept)?; }
+        fs::create_dir_all(&kept)?;
+        fs::rename(place.join("gone"), kept.join("mods"))?;
+        fs::rename(&old, kept.join(PROGRAM))?;
+        fs::write(kept.join("version.txt"), version)
     }
 
     /// The new program's part, at its first start and after every one that was cut off. Returns what to say, if anything.
@@ -135,6 +195,7 @@ impl Loader {
         let place = folder(&self.home);
         let new = place.join("new");
         let version = fs::read_to_string(place.join("ready.txt")).unwrap_or_default();
+        let _ = fs::remove_file(self.home.join("FBX Mod Manager.part")); // a swap that was cut off
         // fetched, but the old program is still the one that runs
         if !new.is_dir() || number(&version) != number(env!("CARGO_PKG_VERSION")) { return Ok(None) }
         drop(self.hold_game_closed()?);
@@ -163,6 +224,7 @@ impl Loader {
         let known = self.mods()?;
         let to = Set { mods: was.mods.into_iter().filter(|(name, _)| known.contains(name)).collect(), ..was };
         let back = self.go(&to);
+        let _ = self.keep_before(&place); // only the way back: the update itself is done
         at(fs::remove_dir_all(&place), "clear", &place).or_else(|_| fs::remove_file(place.join("was.json")).and_then(|()| fs::remove_file(place.join("ready.txt"))).map_err(|e| e.to_string()))?;
         back.map_err(|e| format!("Version {version} is in, but not every mod could be switched on again: {e}"))?;
         Ok(Some(format!("FBX Mod Manager {version} is in. Your mods are switched as before.")))

@@ -15,7 +15,7 @@ const FILE: &str = "updates.json";
 fn is_off(home: &Path) -> bool { fs::read(home.join(FILE)).ok().and_then(|b| serde_json::from_slice::<Value>(&b).ok()).is_some_and(|v| v["off"] == true) }
 
 #[derive(Default)]
-pub struct Updating { finished: bool, asked: bool, working: bool, ready: Option<String>, /** what the update that just ended has to say; stays until something is changed */ pub news: Option<String>, pub motions: Value, said: Said }
+pub struct Updating { finished: bool, asked: bool, working: bool, ready: Option<String>, /** what the update that just ended has to say; stays until something is changed */ pub news: Option<String>, pub motions: Value, said: Said, before: Option<Option<String>> }
 
 impl App {
     /// The first thing at a start: whether an update still has to change the mods. Everything else waits for it.
@@ -71,10 +71,11 @@ impl App {
     }
     pub fn has_update(&self) -> bool { self.upd.ready.is_some() }
 
-    fn update_now(&mut self, new: String) {
+    fn update_now(&mut self, new: String) { self.change_version(new, false); }
+    fn change_version(&mut self, new: String, back: bool) {
         self.stop_music();
         self.begin(format!("Changing to version {new} …"));
-        self.back.beside(|me| me.quiet(|home| Loader::new(home)?.update_swap()), |app, got| match got.and_then(|exe| std::process::Command::new(&exe).arg("--again").spawn().map_err(|e| format!("The new version could not be started ({e}). Start the manager again yourself."))) {
+        self.back.beside(move |me| me.quiet(|home| { let loader = Loader::new(home)?; if back { loader.update_back() } else { loader.update_swap() } }), |app, got| match got.and_then(|exe| std::process::Command::new(&exe).arg("--again").spawn().map_err(|e| format!("The new version could not be started ({e}). Start the manager again yourself."))) {
             Ok(_) => app.back.ctx().send_viewport_cmd(ViewportCommand::Close),
             Err(e) => app.end(move |_| (e, Tone::Error)),
         });
@@ -91,6 +92,12 @@ impl App {
         if button(ui, &self.runs, "updates-look", "LOOK NOW", Kind::Ghost, false, !self.upd.working).clicked() { self.ask_github(true); }
         let said = self.upd.said.clone();
         crate::settings::said(ui, &said);
+        let Some(before) = self.upd.before.get_or_insert_with(|| Loader::new(&self.back.home).ok().and_then(|l| l.update_before())).clone() else { return };
+        ui.add_space(12.0);
+        words(ui, &format!("Version {before} is still here, in case the new one doesn't work for you."), crate::settings::PANEL_NOTE);
+        ui.add_space(8.0);
+        let free = self.free() && !self.running() && self.mot_idle();
+        if button(ui, &self.runs, "updates-back", &format!("GO BACK TO {before}"), Kind::Ghost, false, free).clicked() { self.change_version(before, true); }
     }
 
     /// A newer file of the real pitching motions than the one that is built.

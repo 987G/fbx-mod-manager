@@ -500,3 +500,148 @@ fn a_half_copy_goes_with_all_off() {
     r.loader().all_off().unwrap(); // when everything is off already
     r.no_leftovers();
 }
+
+// ---- a mod of files only, with files of another size
+
+const TEX: &str = "PS5/LIVECONTENT/LIVE.TEX";
+const ITEMS: &str = "FRONTEND/RTTS/INVENTORYDATA.XML";
+const SAME: &str = "FRONTEND/EQUIPMENT/MLBEQUIPMENT.JSON";
+const GEAR: &str = "All equipment";
+fn old_tex() -> Vec<u8> { (0..700_000u32).map(|i| (i * 11 + i / 97) as u8).collect() }
+fn new_tex() -> Vec<u8> { [&old_tex()[..], b"ours behind it"].concat() }
+impl Rig {
+    fn with_gear(name: &str) -> Self {
+        let r = Rig::new(name);
+        for (rel, old, new) in [(TEX, old_tex(), new_tex()), (ITEMS, b"<items/>".to_vec(), b"<items><a/></items>".to_vec()), (SAME, b"{12}".to_vec(), b"{34}".to_vec())] {
+            r.put(&format!("game/{rel}"), &old);
+            r.put(&format!("home/mods/{GEAR}/files/{rel}"), &new);
+        }
+        r.put(&format!("home/mods/{GEAR}/mod.json"), json!({"name": GEAR, "version": "1", "description": "d"}).to_string().as_bytes());
+        r.put("fbx/game/app0/FILELIST_PS5.BIN", &Self::gear_list((5_000_000, 3600), false));
+        r
+    }
+    fn gear_list(motions: (usize, usize), gear: bool) -> Vec<u8> {
+        let (tex, items) = if gear { (new_tex().len(), 19) } else { (old_tex().len(), 8) };
+        [Self::list_with(motions.0, motions.1), format!("\r{ITEMS}\0{items}\0\r{SAME}\x004\0\r{TEX}\0{tex}\0").into_bytes()].concat()
+    }
+    fn gear(&self, gear: bool, motions: bool) -> bool {
+        let sizes = if motions { (new_core().len(), new_bbs().len()) } else { (core().len(), bbs().len()) };
+        let (tex, items, same) = if gear { (new_tex(), &b"<items><a/></items>"[..], b"{34}") } else { (old_tex(), &b"<items/>"[..], b"{12}") };
+        self.get(&format!("game/{TEX}")) == tex && self.get(&format!("game/{ITEMS}")) == items && self.get(&format!("game/{SAME}")) == same
+            && self.list() == Self::gear_list(sizes, gear) && self.get(&format!("game/{CORE}")).len() == sizes.0 && (!motions || self.marks())
+    }
+    fn mode(&self, name: &str) -> Mode { self.loader().mode(name).unwrap() }
+}
+
+#[test]
+fn files_of_another_size_without_a_library() {
+    let r = Rig::with_gear("gear");
+    assert_eq!((r.mode(GEAR), r.loader().install(GEAR)), (Mode::Off, Ok(3)));
+    assert!(r.gear(true, false) && r.mode(GEAR) == Mode::On);
+    assert_eq!(r.loader().install(GEAR), Ok(0));
+    r.loader().before_play().unwrap();
+    assert_eq!(r.loader().uninstall(GEAR), Ok(3));
+    assert!(r.gear(false, false) && r.mode(GEAR) == Mode::Off);
+    r.no_leftovers();
+    // looking does not read the large file
+    r.loader().install(GEAR).unwrap();
+    let held = OpenOptions::new().read(true).share_mode(0).open(r.0.join(format!("game/{TEX}"))).unwrap();
+    assert_eq!((r.mode(GEAR), r.loader().before_play()), (Mode::On, Ok(())));
+    drop(held);
+    // a new list of FastballX: at the manager's start, or before PLAY
+    r.put("fbx/game/app0/FILELIST_PS5.BIN", &Rig::gear_list((5_000_000, 3600), false));
+    assert_eq!(r.mode(GEAR), Mode::Partly);
+    port::start(&r.0.join("home"));
+    assert!(r.gear(true, false) && r.mode(GEAR) == Mode::On);
+    r.put("fbx/game/app0/FILELIST_PS5.BIN", &Rig::gear_list((5_000_000, 3600), false));
+    r.loader().before_play().unwrap();
+    assert!(r.gear(true, false));
+    // straight off after such an update
+    r.put("fbx/game/app0/FILELIST_PS5.BIN", &Rig::gear_list((5_000_000, 3600), false));
+    r.loader().all_off().unwrap();
+    assert!(r.gear(false, false));
+}
+
+#[test]
+fn beside_the_motions() {
+    let r = Rig::with_gear("gearboth");
+    r.loader().install(SIM).unwrap();
+    r.add().unwrap();
+    assert!(r.gear(false, true));
+    r.loader().install(GEAR).unwrap();
+    assert!(r.gear(true, true) && r.mode(SIM) == Mode::On && r.mode(GEAR) == Mode::On, "the marks of the motions stay");
+    assert_eq!(r.get("home/originals/native/FILELIST_PS5.BIN"), Rig::gear_list((5_000_000, 3600), false), "the kept list is FastballX's own");
+    r.loader().before_play().unwrap();
+    r.part(false).unwrap();
+    assert!(r.gear(true, false) && r.mode(GEAR) == Mode::On);
+    r.part(true).unwrap();
+    assert!(r.gear(true, true));
+    r.put("fbx/game/app0/FILELIST_PS5.BIN", &Rig::gear_list((5_000_000, 3600), false));
+    r.loader().before_play().unwrap();
+    assert!(r.gear(true, true));
+    r.loader().uninstall(GEAR).unwrap();
+    assert!(r.gear(false, true) && r.mode(SIM) == Mode::On);
+    r.loader().all_on().unwrap();
+    assert!(r.gear(true, true));
+    r.loader().all_off().unwrap();
+    assert!(r.gear(false, false));
+    r.no_leftovers();
+}
+
+#[test]
+fn gear_broken_off_at_every_step() {
+    for (n, path) in [format!("game/{TEX}"), format!("game/{ITEMS}"), format!("game/{SAME}"), "fbx/game/app0/FILELIST_PS5.BIN".to_string()].iter().enumerate() {
+        let r = Rig::with_gear(&format!("gearcut{n}"));
+        let held = || OpenOptions::new().read(true).share_mode(1).open(r.0.join(path)).unwrap();
+        let file = held();
+        assert!(r.loader().install(GEAR).is_err(), "{path}");
+        assert!(r.mode(GEAR) == Mode::Partly && r.loader().before_play().is_err(), "{path}");
+        drop(file);
+        r.loader().all_off().unwrap();
+        assert!(r.gear(false, false), "in, then off, {path}");
+        r.loader().install(GEAR).unwrap();
+        let file = held();
+        assert!(r.loader().uninstall(GEAR).is_err(), "{path}");
+        assert!(r.loader().before_play().is_err(), "{path}");
+        drop(file);
+        r.loader().uninstall(GEAR).unwrap();
+        assert!(r.gear(false, false), "out, {path}");
+        r.no_leftovers();
+    }
+}
+
+#[test]
+fn gear_and_somebody_elses_files() {
+    let r = Rig::with_gear("gearother");
+    r.loader().install(GEAR).unwrap();
+    r.put(&format!("game/{TEX}"), b"another one");
+    assert_eq!(r.mode(GEAR), Mode::Foreign);
+    assert!(r.loader().before_play().is_err() && r.loader().uninstall(GEAR).is_err());
+    assert_eq!(r.get(&format!("game/{TEX}")), b"another one");
+    // a list that does not know the file
+    let r = Rig::with_gear("gearlist");
+    r.new_list();
+    assert!(r.loader().install(GEAR).unwrap_err().contains("does not have it"));
+    assert_eq!((r.get(&format!("game/{TEX}")) == old_tex(), r.mode(GEAR)), (true, Mode::Off));
+    r.no_leftovers();
+    // the game runs
+    let r = Rig::with_gear("gearruns");
+    let game = OpenOptions::new().read(true).share_mode(1).open(r.0.join("fbx/game/mlb26.exe")).unwrap();
+    assert!(r.loader().install(GEAR).unwrap_err().contains("running"));
+    drop(game);
+    assert!(r.gear(false, false));
+}
+
+#[test]
+fn a_mod_says_what_it_was_made_for_and_what_to_ask() {
+    let r = Rig::with_gear("gearmade");
+    let doc = |md5: String| json!({"name": GEAR, "version": "1", "description": "d", "ask_off": "Really?", "originals": {TEX: md5}}).to_string();
+    r.put(&format!("home/mods/{GEAR}/mod.json"), doc(md5(b"another version of the game")).as_bytes());
+    assert!(r.loader().install(GEAR).unwrap_err().contains("neither the original"));
+    assert!(r.gear(false, false) && r.mode(GEAR) == Mode::Off);
+    r.no_leftovers();
+    r.put(&format!("home/mods/{GEAR}/mod.json"), doc(md5(&old_tex())).as_bytes());
+    r.loader().install(GEAR).unwrap();
+    assert!(r.gear(true, false));
+    assert_eq!(r.loader().info(GEAR).unwrap().ask_off.as_deref(), Some("Really?"));
+}

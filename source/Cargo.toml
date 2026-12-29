@@ -1,6 +1,6 @@
 [package]
 name = "ps5-mods"
-version = "0.6.8"
+version = "0.6.9"
 edition = "2024"
 description = "FBX Mod Manager: mods for the PS5 version of MLB The Show 26 under FastballX"
 

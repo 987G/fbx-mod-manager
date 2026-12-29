@@ -10,7 +10,7 @@ use crate::{Loader, Res, at, collect, import, read_json, zip};
 
 const FOLDER: &str = "Shared mods";
 const MAX_BYTES: u64 = 300_000_000;
-const KEYS: [&str; 5] = ["name", "author", "version", "description", "env"];
+const KEYS: [&str; 8] = ["name", "author", "version", "description", "env", "ask_off", "originals", "makes"];
 const TEXTS: [&str; 5] = ["readme", "license", "licence", "copying", "notes"];
 
 impl Loader {

@@ -108,6 +108,25 @@ pub(crate) fn step(what: &str, done: f64) {
     *STEP.lock().unwrap_or_else(PoisonError::into_inner) = (what.to_string(), done);
 }
 
+/// Copies a file. A large one tells how far it is, when somebody has said before what is being done.
+pub(crate) fn copy(from: &Path, to: &Path) -> Res<()> {
+    let size = at(fs::metadata(from), "read", from)?.len();
+    let what = progress().0;
+    if size < 64 << 20 || what.is_empty() {
+        return at(fs::copy(from, to), "write", to).map(|_| ());
+    }
+    let (mut from_file, mut to_file) = (at(File::open(from), "read", from)?, at(File::create(to), "write", to)?);
+    let (mut buffer, mut done) = (vec![0u8; 8 << 20], 0u64);
+    loop {
+        let n = at(from_file.read(&mut buffer), "read", from)?;
+        if n == 0 { return Ok(()) }
+        at(to_file.write_all(&buffer[..n]), "write", to)?;
+        done += n as u64;
+        #[allow(clippy::cast_precision_loss)]
+        step(&what, done as f64 / size.max(1) as f64);
+    }
+}
+
 /// Clears the progress line, however the work ends.
 pub(crate) struct Quiet;
 impl Drop for Quiet {
@@ -255,7 +274,7 @@ fn build<R: Read>(item: &Item, original: Option<&Path>, packed: &mut Packed<R>, 
 #[allow(clippy::cast_precision_loss)]
 fn gb(bytes: u64) -> f64 { bytes as f64 / 1e9 }
 
-fn room(folder: &Path, need: u64) -> Res<()> {
+pub(crate) fn room(folder: &Path, need: u64) -> Res<()> {
     match report::free_bytes(folder) {
         Some(free) if free < need + SPARE => Err(format!(
             "There is not enough room on the drive of {}: {:.1} GB are needed, {:.1} GB are free.", folder.display(), gb(need + SPARE), gb(free))),
@@ -286,6 +305,11 @@ impl Loader {
         GAME.contains(&rel) && self.built().is_some()
     }
 
+    /// Whether this is one of the two files the library looks at, whoever put it there.
+    pub(crate) fn has_marks(rel: &str) -> bool {
+        GAME.contains(&rel)
+    }
+
     /// The library's own file among them.
     pub(crate) fn motion_own(&self) -> Option<(String, PathBuf, String)> {
         let built = self.built()?;
@@ -298,7 +322,7 @@ impl Loader {
             let rel = rel.to_string_lossy().replace('\\', "/");
             if let Some((_, print)) = built.files.iter().find(|(name, _)| *name == rel) { return Ok(print.md5.clone()) }
         }
-        sum(path)
+        self.made_sum(path).map_or_else(|| sum(path), Ok)
     }
 
     pub fn motions(&self) -> Res<Shown> {

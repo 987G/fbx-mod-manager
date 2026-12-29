@@ -49,7 +49,7 @@ pub fn log(home: &Path, what: &str, body: &[u8], result: &Res<Value>) {
 
 /// At the manager's start: a restore that was cut short is ended.
 pub fn start(home: &Path) {
-    let result = Loader::new(home).and_then(|mut loader| { loader.finish_restore()?; loader.tidy_motions(); if loader.game().is_ok() { loader.mend_list()?; loader.complete_marks(); loader.complete_names()?; } Ok(()) });
+    let result = Loader::new(home).and_then(|mut loader| { loader.finish_restore()?; loader.tidy_motions(); loader.tidy_made(); if loader.game().is_ok() { loader.mend_list()?; loader.complete_marks(); loader.complete_names()?; } Ok(()) });
     report::note(home, &format!("FBX Mod Manager {} started", env!("CARGO_PKG_VERSION")));
     if let Err(e) = result {
         report::note(home, &e);

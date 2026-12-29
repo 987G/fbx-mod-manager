@@ -18,7 +18,7 @@ For the Switch version there is [Show Mod Manager](https://github.com/987G/fastb
 
 ## Start
 
-1. Download `FBX-Mod-Manager-<version>.zip` from the [newest release](../../releases).
+1. Download `FBX-Mod-Manager-<version>.zip` from the [newest release](../../releases/latest).
 2. Unzip it into a folder of its own, for example next to your FastballX folder. Not into Program Files.
 3. Close the game and start `FBX Mod Manager.exe`.
 4. If it asks for FastballX, choose the folder that has `FastballX.exe` in it (SETTINGS).
@@ -39,6 +39,7 @@ pick no songs if you don't want that; the other mods don't use it.
 | **Simulation++ Beta** | Pitchers throw their real pitches: speed, break, spots and mix. Computer hitters swing and miss like real ones, umpires call the real zone, fielders stand where real ones do, and balls fly off the bat like real ones. In a franchise, young players grow by their potential. Every part has its own switch |
 | **Equipment+** | Pitchers wear their sleeve and wrist guards on the mound, batters and runners keep their wrist guards on |
 | **Longer Leash** | A starter who is pitching well may stay in for the 8th and 9th innings |
+| **RTTS Equipment Unlocked** | Every piece of Road to the Show equipment is unlocked, in every career |
 
 Game fixes (SETTINGS, on by default): the crowd and the announcers are no longer silent after a Road to the Show debut.
 
@@ -63,12 +64,17 @@ The mods are all off when you start the manager for the first time. What each pa
 - **Real pitching motions:** a download of 120 MB, started with DOWNLOAD THEM on the card of Simulation++. They replace three of the game's animation files; ALL OFF puts your own files back.
   Franchises and careers you save with the real motions remember them. With Simulation++ off or removed, those pitchers, and that can be most of the league, throw with a standard windup until you switch it on again.
   In the game's player editor, those pitchers have their own delivery, marked (Pitching++).
+- **RTTS Equipment Unlocked:** the manager makes its files on your PC from your own game when you first switch it on. That takes a minute or two and about 4 GB of free space; about 3 GB stay in use.
+  The slots show plain icons instead of pictures. Turn it off and save a career, and that player's gear slots stay empty; you then have to put the gear on again.
 - **Pitch mix:** if the game says that a pitcher's pitch usage doesn't add up to 100% when you save him in the player editor, choose Auto Fix Up.
 - **Going back:** press ALL OFF, which switches the game fixes off too, then delete the manager's folder. Don't delete the folder while a mod is on: the
   original parts of your game are kept in it.
 - **New version:** from 0.6.8 on, the manager looks on this page for a new version when it starts and gets it ready. Press **UPDATE** beside PLAY
-  and your mods stay switched as they were. Nothing about you or your game is sent, and SETTINGS has a switch for it.
+  and your mods stay switched as they were. SETTINGS has a button to go back to the version before. Nothing about you or your game is sent, and SETTINGS has a switch for it.
   From an older version: close it, unzip the new one into a folder of its own and start it. It offers to move your mods, songs, rosters and settings over.
+- **The new version doesn't start?** The one before it lies in the folder `version before`: copy its `FBX Mod Manager.exe` over the new one. Or unzip
+  the newest version into a folder of its own and start it: it offers to take everything over. If `FBX Mod Manager.exe` is missing after a
+  power cut, rename `FBX Mod Manager.part` to `FBX Mod Manager.exe`.
 - **Something is wrong?** REPORT A PROBLEM in the manager makes a zip with its logs. It leaves out your saves and tries to take out your
   user name and folders; have a look inside before you attach it to an [issue](../../issues). The program uploads nothing.
 

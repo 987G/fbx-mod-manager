@@ -425,7 +425,7 @@ impl Loader {
     }
 
     /// Whether a file is as it was at its last full check, by size and time.
-    fn unchanged(&self, key: &str, path: &Path) -> bool {
+    pub(crate) fn unchanged(&self, key: &str, path: &Path) -> bool {
         self.state.more.stamps.get(key).copied().is_some_and(|noted| stamp(path) == Some(noted))
     }
 
@@ -605,7 +605,9 @@ impl Loader {
         let ready = |loader: &mut Self| -> Res<()> {
             if relist {
                 let kept = loader.home.join("originals").join("native").join("FILELIST_PS5.BIN");
-                if have.is_empty() {
+                // with files of another mod in it the list is not FastballX's own any more
+                let others = loader.state.installed.keys().filter(|other| *other != name).any(|other| loader.is_sized(other).unwrap_or(true));
+                if have.is_empty() && !others {
                     let folder = loader.home.join("originals").join("native");
                     at(fs::create_dir_all(&folder), "make", &folder)?;
                     let copy = copy_beside(&path, &kept, &sum(&path)?)?;
@@ -623,11 +625,11 @@ impl Loader {
             // noted before the swap: after a power cut every file is still known
             let mut both = have.clone();
             both.extend(new.clone());
-            loader.state.installed.insert(name.to_string(), both);
-            loader.state.more.stamps.retain(|key, _| of_library(key));
+            loader.state.installed.insert(name.to_string(), both.clone());
+            loader.state.more.stamps.retain(|key, _| of_library(key) || !(both.contains_key(key) || key == LIST));
             loader.state.more.moving = Some(name.to_string());
             loader.save()?;
-            loader.clear_marks();
+            if both.keys().any(|rel| Self::has_marks(rel)) { loader.clear_marks(); }
             if relist && back { at(fs::rename(&part, &path), "replace", &path)?; }
             loader.swap(&jobs)?;
             if relist && !back { at(fs::rename(&part, &path), "replace", &path)?; }
@@ -644,6 +646,78 @@ impl Loader {
         self.state.more.moving = None;
         self.save()?;
         Ok(jobs.len())
+    }
+
+    // ---- mods of files only, with files of another size
+
+    pub(crate) fn is_moving(&self, name: &str) -> bool {
+        self.state.more.moving.as_deref() == Some(name)
+    }
+
+    /// Size of the game's own file: of the safety copy, or of the one in the game when nothing was ever changed.
+    fn size_before(&self, rel: &str) -> Res<Option<u64>> {
+        let (kept, there) = (self.original(rel), self.game()?.join(rel));
+        let known = self.state.originals.contains_key(rel) && kept.is_file();
+        let path = if known { kept } else { there };
+        if path.is_file() { size(&path).map(Some) } else { Ok(None) }
+    }
+
+    /// Whether one of these files is longer or shorter than the game's own.
+    pub(crate) fn other_sizes(&self, files: &BTreeMap<String, PathBuf>) -> Res<bool> {
+        for (rel, source) in files {
+            if self.size_before(rel)?.is_some_and(|before| size(source).is_ok_and(|new| new != before)) { return Ok(true) }
+        }
+        Ok(false)
+    }
+
+    /// Whether a mod that is on has files of another size in the game, or left such a size in FastballX's list.
+    pub(crate) fn is_sized(&self, name: &str) -> Res<bool> {
+        let (game, list) = (self.game()?, fs::read(self.program().join(LIST)).unwrap_or_default());
+        for rel in self.state.installed.get(name).into_iter().flat_map(|files| files.keys()) {
+            let Some(before) = self.size_before(rel)? else { continue };
+            let listed = size_in(&list, rel).is_some_and(|at| list[at] != *before.to_string().as_bytes());
+            if listed || size(&game.join(rel)).is_ok_and(|now| now != before) { return Ok(true) }
+        }
+        Ok(false)
+    }
+
+    /// Whether FastballX's list has the sizes that the files of this mod have now. Files of the old size are not looked for.
+    pub(crate) fn sizes_fit(&self, name: &str) -> Res<bool> {
+        let (game, mut list) = (self.game()?, None);
+        for rel in self.state.installed.get(name).into_iter().flat_map(|files| files.keys()) {
+            let (Some(before), Ok(now)) = (self.size_before(rel)?, size(&game.join(rel))) else { continue };
+            if now == before { continue }
+            let list = list.get_or_insert_with(|| fs::read(self.program().join(LIST)).unwrap_or_default());
+            if !size_in(list, rel).is_some_and(|at| list[at] == *now.to_string().as_bytes()) { return Ok(false) }
+        }
+        Ok(true)
+    }
+
+    /// Puts the files of a mod without parts in, or takes them out, with their sizes in the list. The caller holds the game closed.
+    pub(crate) fn set_sized(&mut self, name: &str, want: &BTreeMap<String, PathBuf>) -> Res<usize> {
+        let game = self.game()?;
+        if !want.is_empty() && !self.state.installed.contains_key(name) {
+            let list = fs::read(self.program().join(LIST)).unwrap_or_default();
+            let (mut need, mut keep) = (0, 0);
+            for (rel, source) in want {
+                if size_in(&list, rel).is_none() {
+                    return Err(format!("{rel} has another size than the game's own file, and FastballX's list of the game's files does not have it. Nothing was changed."));
+                }
+                need += size(source)?;
+                if !self.original(rel).is_file() { keep += size(&game.join(rel)).unwrap_or(0); }
+            }
+            crate::made::room_for(&game, need, &self.home, keep)?;
+        }
+        let _quiet = crate::motions::Quiet;
+        crate::motions::step(&if want.is_empty() { format!("Putting the game's own files back, for {name}") } else { format!("Putting the files of {name} into the game") }, 0.0);
+        let count = self.set_files(name, want)?;
+        // every file was read and compared on its way in
+        let now: Vec<_> = want.keys().filter_map(|rel| Some((rel.clone(), stamp(&game.join(rel))?))).collect();
+        if !now.is_empty() {
+            self.state.more.stamps.extend(now);
+            self.save()?;
+        }
+        Ok(count)
     }
 
     /// The mod that has this file in the game gets all files of its parts again, as far as they are not there yet.
@@ -663,8 +737,8 @@ impl Loader {
         if self.state.more.moving.is_some() || !path.is_file() { return Ok(0) }
         let (mut list, mut count) = (at(fs::read(&path), "read", &path)?, 0);
         let game = self.game()?;
-        for name in self.noted() {
-            for (rel, ours) in self.state.installed.get(&name).cloned().unwrap_or_default() {
+        for files in self.state.installed.values() {
+            for (rel, ours) in files.clone() {
                 let file = game.join(&rel);
                 let (Some(place), Ok(real), Ok(old)) = (size_in(&list, &rel), size(&file), size(&self.original(&rel))) else { continue };
                 if real == old || list[place.clone()] != *old.to_string().as_bytes() { continue }
@@ -1174,6 +1248,12 @@ impl Loader {
     pub fn before_play(&mut self) -> Res<()> {
         self.leave_note();
         self.mend_list()?;
+        for name in self.state.installed.keys().filter(|name| !self.state.more.libraries.contains_key(*name)) {
+            // a file and its size in the list that do not fit together could stop the game in the middle
+            if self.is_moving(name) || !self.sizes_fit(name)? {
+                return Err(format!("The game files of {name} are not complete. Switch {name} off, then on again, before you play."));
+            }
+        }
         for name in self.noted() {
             let _ = self.note_stamps(&name);
             let mode = self.library_mode(&name, true)?;

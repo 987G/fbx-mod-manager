@@ -220,6 +220,11 @@ impl App {
         self.top_card |= self.picked != id;
         self.picked = id.into();
         self.focus_row = self.page == Page::Home;
+        if on { self.send_switch(m, on, name); return }
+        self.before_off(&[id.to_string()], move |app| app.send_switch(m, on, name));
+    }
+    fn send_switch(&mut self, m: Value, on: bool, name: String) {
+        let id = text(&m, "id").to_string();
         self.begin(format!("Switching {name} {} …", if on { "on" } else { "off" }));
         self.back.call("switch", json!({"id": id, "on": on}), Box::new(move |app, got| {
             app.focus_row = true;

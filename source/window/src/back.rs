@@ -108,7 +108,7 @@ impl Back {
                 };
                 let files: Vec<String> = loader.files(&id)?.into_keys().collect();
                 let mut value = json!({"id": id, "name": info.name, "version": info.version, "description": info.description,
-                          "mode": mode, "files": files, "env": info.env, "places": loader.code(&id)?.len(), "parts": loader.data(&id)?.len(), "notes": loader.notes(&id)});
+                          "mode": mode, "files": files, "env": info.env, "places": loader.code(&id)?.len(), "parts": loader.data(&id)?.len(), "notes": loader.notes(&id), "ask_off": info.ask_off});
                 if let Some((groups, parts)) = loader.show_parts(&id)? {
                     value["groups"] = json!(groups);
                     value["parts"] = json!(parts);

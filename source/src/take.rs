@@ -10,7 +10,7 @@ use crate::sets::Set;
 use crate::{Loader, Res, at, read_json};
 
 /// What comes along when this folder has none of it yet. The rest of the old folder is either noted anew or not needed.
-const FOLDERS: [&str; 4] = ["music", "roster", "saves", "motions"];
+const FOLDERS: [&str; 5] = ["music", "roster", "saves", "motions", "made"];
 const FILES: [&str; 7] = ["sets.json", "settings.json", "songs.json", "apart.json", "careers.json", "saves-met.json", "added.json"];
 
 /// The same files under another name on the same drive, else copies. The old folder keeps everything.
@@ -29,9 +29,12 @@ fn link(from: &Path, to: &Path) -> Res<()> {
     at(fs::copy(from, to), "write", to).map(|_| ())
 }
 
-/// The files that the real motions replace, and the first of them as each public pack makes it.
-const MOTIONS: [&str; 3] = ["PS4/ANIMATION/PITCHERSTREAM.BBS", "PS4/ANIMATION/MLBPITCHINGCORE.XBN", "FRONTEND/CREATEPLAYER/CREATEPLAYERANIMDEFNS.XML"];
-const BUILT: [&str; 1] = ["e1eb505f803f8fa3d79a271fb82e7e00"];
+/// What puts whole files into the game, the first of its files, all of them, and that first one as each public version makes it.
+type Whole<'a> = (&'a str, &'a [&'a str], &'a [&'a str]);
+const WHOLE: [Whole; 2] = [
+    ("The real pitching motions", &["PS4/ANIMATION/PITCHERSTREAM.BBS", "PS4/ANIMATION/MLBPITCHINGCORE.XBN", "FRONTEND/CREATEPLAYER/CREATEPLAYERANIMDEFNS.XML"], &["e1eb505f803f8fa3d79a271fb82e7e00"]),
+    ("RTTS Equipment Unlocked", &["FRONTEND/RTTS/INVENTORYDATA.XML", "FRONTEND/RTTS/INVQUANTITYDATA.XML", "PS5/LIVECONTENT/LIVE.TEX"], &["7ad0027b92b76e0c6d6cb4214ba757c3"]),
+];
 
 impl Loader {
     /// For the window: the other manager's folder, if this game holds its mods.
@@ -88,19 +91,23 @@ impl Loader {
 
     /// Asked at every start: what a manager folder that is gone left in the game is taken out. Returns what to say.
     pub fn left_behind(&self) -> Res<Vec<String>> {
-        if !self.orphan() { return Ok(Vec::new()) }
-        let place = self.gone_home().map_or(String::new(), |home| format!(": {}", home.display()));
-        if let Some(how) = self.lost_motions() { return Ok(vec![format!("Your mods were switched on in an FBX Mod Manager folder that is gone{place}."), how]) }
+        let (orphan, gone) = (self.orphan(), self.gone_home());
+        if !orphan && gone.is_none() { return Ok(Vec::new()) }
+        let place = gone.map_or(String::new(), |home| format!(": {}", home.display()));
+        if let Some(how) = self.lost_files() { return Ok(vec![format!("Your mods were switched on in an FBX Mod Manager folder that is gone{place}."), how]) }
+        if !orphan { self.drop_note(); return Ok(Vec::new()) } // nothing of it is left
         self.clear_orphan()?;
         self.drop_note();
         Ok(vec![format!("Your mods were switched on in an FBX Mod Manager folder that is gone{place}. Its Simulation++ was taken out of the game. Switch it on again here.")])
     }
 
-    /// The real motions are in the game, but the game's own files for them went away with the folder they were kept in.
-    pub(crate) fn lost_motions(&self) -> Option<String> {
+    /// Large files of ours are in the game, but the game's own went away with the folder they were kept in.
+    pub(crate) fn lost_files(&self) -> Option<String> {
         let game = self.game().ok()?;
-        if self.state.originals.contains_key(MOTIONS[0]) || !crate::sum(&game.join(MOTIONS[0])).is_ok_and(|now| BUILT.contains(&now.as_str())) { return None }
-        Some(format!("The real pitching motions are still in the game. The game's own files for them were kept in the old manager folder, which is gone. If it is in the Recycle Bin, put it back and start this manager again: it offers to move everything here. If not, copy these files from your own copy of the game: {}.", MOTIONS.join(", ")))
+        let lost: Vec<&Whole> = WHOLE.iter().filter(|(_, files, built)| !self.state.originals.contains_key(files[0]) && crate::sum(&game.join(files[0])).is_ok_and(|now| built.contains(&now.as_str()))).collect();
+        if lost.is_empty() { return None }
+        let (names, files) = (lost.iter().map(|l| l.0).collect::<Vec<_>>().join(" and "), lost.iter().flat_map(|l| l.1.iter().copied()).collect::<Vec<_>>().join(", "));
+        Some(format!("Still in the game: {names}. The game's own files for that were kept in the old manager folder, which is gone. If it is in the Recycle Bin, put it back and start this manager again: it offers to move everything here. If not, copy these files from your own copy of the game, then use Tools > Repair in FastballX: {files}."))
     }
 
     /// The other manager's folder is gone, and only its library is still in the game. It was put beside the program, so it

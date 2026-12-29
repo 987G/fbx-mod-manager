@@ -14,10 +14,12 @@ mod clean;
 mod code;
 mod data;
 pub mod dialog;
+pub mod equipment;
 mod fixes;
 pub mod front;
 mod import;
 mod le90;
+mod made;
 pub mod motions;
 mod music;
 mod net;
@@ -114,6 +116,15 @@ pub struct Info {
     /// Switches FastballX is started with while the mod is on, such as V-Sync.
     #[serde(default)]
     pub env: BTreeMap<String, String>,
+    /// What the player is asked before the mod goes off, when that has a consequence for the saves.
+    #[serde(default)]
+    pub ask_off: Option<String>,
+    /// The md5 of the game's own files this mod was made for. With another file in the game it does not go in.
+    #[serde(default)]
+    pub originals: Sums,
+    /// The files are not in the mod's folder, they are made here from the player's own game: "equipment".
+    #[serde(default)]
+    pub makes: Option<String>,
 }
 
 /// Whose file it is, judged by its md5.
@@ -210,7 +221,7 @@ fn beside(path: &Path) -> PathBuf {
 fn copy_beside(source: &Path, target: &Path, want: &str) -> Res<PathBuf> {
     let part = beside(target);
     let copied = (|| {
-        at(fs::copy(source, &part), "write", &part)?;
+        motions::copy(source, &part)?;
         let file = at(OpenOptions::new().write(true).open(&part), "write", &part)?;
         at(file.sync_all(), "write", &part)?;
         drop(file);
@@ -471,6 +482,9 @@ impl Loader {
         if self.has_parts(name)? {
             return Ok(BTreeMap::new());
         }
+        if let Some(made) = self.made_files(name)? {
+            return Ok(made);
+        }
         let root = self.home.join("mods").join(name).join("files");
         let has_code = !self.code(name)?.is_empty();
         if has_code && root.exists() {
@@ -550,7 +564,15 @@ impl Loader {
         if files.is_empty() {
             return Ok(Mode::On); // a mod of switches only
         }
+        if self.is_moving(name) {
+            return Ok(Mode::Partly);
+        }
+        let game = self.game()?;
         for rel in files.keys() {
+            if self.unchanged(rel, &game.join(rel)) {
+                ours += 1; // a file of a gigabyte is not read each time somebody looks
+                continue;
+            }
             match self.look(rel)?.1 {
                 Owner::Original => originals += 1,
                 Owner::Mod(m) if m == name => ours += 1,
@@ -559,7 +581,7 @@ impl Loader {
         }
         Ok(match (ours, originals) {
             (0, _) => Mode::Off,
-            (_, 0) => Mode::On,
+            (_, 0) if self.sizes_fit(name)? => Mode::On,
             _ => Mode::Partly,
         })
     }
@@ -672,8 +694,23 @@ impl Loader {
             self.save()?;
             return Ok(0);
         }
-        let _closed = self.hold_game_closed()?;
+        let closed = self.hold_game_closed()?;
         let game = self.game()?;
+        if self.info(&name)?.makes.is_some() {
+            if self.mode(&name)? == Mode::On {
+                return Ok(0); // what was made may be gone by now
+            }
+            self.make(&name)?;
+        }
+        if self.other_sizes(&files)? {
+            if closed.is_none() {
+                return Err("FastballX has not built the game yet. Open FastballX once and let it do that.".into());
+            }
+            for (rel, md5) in self.info(&name)?.originals {
+                self.config.known_originals.entry(rel.to_uppercase()).or_insert(md5);
+            }
+            return self.set_sized(&name, &files);
+        }
         let mut jobs = Vec::new();
         let mut new = Sums::new();
         let mut before = Sums::new();
@@ -698,10 +735,6 @@ impl Loader {
                                         changed it. Nothing was changed."));
                 }
                 Owner::Original => {}
-            }
-            let size = |p: &Path| at(fs::metadata(p), "read", p).map(|m| m.len());
-            if size(&source)? != size(&game.join(&rel))? {
-                return Err(format!("{rel} has another size than the game's own file. Nothing was changed."));
             }
             before.insert(rel.clone(), now);
             jobs.push(Job { rel, source, sum: want });
@@ -747,6 +780,9 @@ impl Loader {
         }
         let only_switches = self.state.installed.get(&name).is_some_and(|files| files.is_empty());
         let _closed = if only_switches { None } else { self.hold_game_closed()? };
+        if self.is_moving(&name) || self.is_sized(&name)? {
+            return self.set_sized(&name, &BTreeMap::new());
+        }
         let mut jobs = Vec::new();
         for rel in self.state.installed.get(&name).into_iter().flat_map(|files| files.keys()) {
             match self.look(rel)?.1 {

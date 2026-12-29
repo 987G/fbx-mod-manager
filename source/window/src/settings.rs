@@ -545,10 +545,11 @@ impl App {
                     }
                     if button(ui, &self.runs, &format!("set-use:{set}"), "USE", Kind::Mint, true, self.busy.is_none()).clicked() {
                         let set = set.clone();
-                        next = Next::Then(Box::new(move |app| { let name = set.clone(); app.job("sets/use", json!({"name": set}), format!("Switching to {set} …"), move |app, r| {
+                        let off: Vec<String> = self.all_ids().into_iter().filter(|id| v["mods"][id] != true).collect();
+                        next = Next::Then(Box::new(move |app| app.before_off(&off, move |app| { let name = set.clone(); app.job("sets/use", json!({"name": set}), format!("Switching to {set} …"), move |app, r| {
                             let missing: Vec<String> = r["missing"].as_array().into_iter().flatten().filter_map(Value::as_str).map(|id| app.mod_of(id).map_or(id, |m| text(m, "name")).to_string()).collect();
                             if missing.is_empty() { (format!("{name} is in use."), Tone::Plain) } else { (format!("{name} is in use, but {} {} not in your mods any more.", listed(&missing), if missing.len() == 1 { "is" } else { "are" }), Tone::Error) }
-                        }); }));
+                        }); })));
                     }
                 }
                 for _ in &sets { ui.add_space(4.0); }
@@ -596,7 +597,20 @@ impl App {
             ([vec![first.as_str()], refused.clone()].concat().join(" "), if refused.is_empty() { Tone::Plain } else { Tone::Error })
         });
     }
+    /// A mod can have a question before it goes off, when that has a consequence for the saves. Asked once for all of them.
+    pub fn before_off(&mut self, ids: &[String], then: impl FnOnce(&mut App) + 'static) {
+        let asks: Vec<(String, String)> = self.mods().iter().filter(|m| text(m, "mode") != "off" && ids.iter().any(|id| id == text(m, "id")) && !text(m, "ask_off").is_empty())
+            .map(|m| (text(m, "name").to_string(), text(m, "ask_off").to_string())).collect();
+        if asks.is_empty() { then(self); return }
+        let title = format!("Switch off {}?", listed(&asks.iter().map(|a| a.0.clone()).collect::<Vec<_>>()));
+        self.ask(title, asks.into_iter().map(|a| a.1).collect::<Vec<_>>().join("\n\n"), "SWITCH IT OFF", move |app, yes| if yes && app.busy.is_none() { then(app); });
+    }
+    fn all_ids(&self) -> Vec<String> { self.mods().iter().map(|m| text(m, "id").to_string()).collect() }
     pub fn all_off(&mut self) {
+        let all = self.all_ids();
+        self.before_off(&all, App::send_all_off);
+    }
+    fn send_all_off(&mut self) {
         self.job("all", json!({"on": false}), "Switching all mods off …".into(), |app, r| {
             let left: Vec<String> = r["left"].as_array().into_iter().flatten().filter_map(|v| v.as_str().map(String::from)).collect();
             if left.is_empty() { return (if app.state["songs"]["picked"].as_u64() > Some(0) { "All mods are off, and so are your songs. The page MUSIC+ has their switch." } else { "All mods are off." }.into(), Tone::Plain) }
@@ -609,8 +623,9 @@ impl App {
         let other = self.mods().iter().find(|o| e.ends_with(&format!("Turn off {} first.", text(o, "id")))).map(|o| (text(o, "id").to_string(), text(o, "name").to_string()));
         let Some((off, other)) = other else { self.end(move |_| (e, Tone::Error)); return };
         self.busy = None;
+        let more = self.mod_of(&off).map_or(String::new(), |m| text(m, "ask_off").to_string());
         let (on, name) = (text(m, "id").to_string(), text(m, "name").to_string());
-        self.ask(format!("Switch off {other}?"), format!("{name} and {other} change the same things in the game, so only one of them can be on."), "SWITCH THEM", move |app, yes| {
+        self.ask(format!("Switch off {other}?"), format!("{name} and {other} change the same things in the game, so only one of them can be on.{}{more}", if more.is_empty() { "" } else { "\n\n" }), "SWITCH THEM", move |app, yes| {
             if !yes { app.end(move |_| (format!("{name} stayed off."), Tone::Plain)); return }
             app.job("swap", json!({"off": off, "on": on}), format!("Switching {other} off and {name} on …"), move |_, _| (format!("{name} is on, and {other} is off."), Tone::Plain));
         });
@@ -708,7 +723,9 @@ impl App {
         }));
     }
     pub fn remove(&mut self, id: String, name: &str) {
-        self.confirm(format!("REMOVE {name}?"), "The mod's folder goes to the Recycle Bin. You can put it back from there.", "REMOVE", move |app, yes| if yes {
+        let more = self.mod_of(&id).filter(|m| text(m, "mode") != "off").map_or(String::new(), |m| text(m, "ask_off").to_string());
+        let words = format!("The mod's folder goes to the Recycle Bin. You can put it back from there.{}{more}", if more.is_empty() { "" } else { "\n\n" });
+        self.confirm(format!("REMOVE {name}?"), words, "REMOVE", move |app, yes| if yes {
             app.job("mods/remove", json!({"id": id}), "Removing the mod …".into(), |_, v| (format!("{} is in the Recycle Bin.", text(v, "name")), Tone::Plain));
         });
     }

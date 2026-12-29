@@ -77,6 +77,8 @@ pub struct App {
     /// Asked once a start: mods of ours that are gone.
     retired: bool,
     upd: updating::Updating,
+    /// How far the large files of the change that runs are: what is done, how much of it, when it was asked last.
+    large: (String, f32, Option<Instant>),
     /// Asked once a start: another folder's manager that has its mods in this game.
     moved: bool,
 }
@@ -111,7 +113,7 @@ impl App {
         let (back, done) = Back::new(home.to_owned(), ctx.clone());
         let mut app = App { back, done, runs: Runs::new(ctx), smoke: smoke::Smoke::new(ctx), page: Page::Home, state: json!({"mods": [], "game": {}}), loaded: false, picked: String::new(),
             focus_row: true, top_card: true, busy: None, kept: false, news: None, notes: vec![], noted: BTreeMap::new(), asked: 0, status: ("Reading the mods …".into(), Tone::Busy), ask: None,
-            pictures: HashMap::new(), card_height: 400.0, checked: Instant::now(), checking: false, had_focus: true, home: Default::default(), mot: Default::default(), renewed: false, retired: false, moved: false, upd: Default::default(), set: Default::default(), sheet: None, sheet_height: 300.0, ros: Default::default(), mus: Default::default() };
+            pictures: HashMap::new(), card_height: 400.0, checked: Instant::now(), checking: false, had_focus: true, home: Default::default(), mot: Default::default(), renewed: false, retired: false, moved: false, upd: Default::default(), large: Default::default(), set: Default::default(), sheet: None, sheet_height: 300.0, ros: Default::default(), mus: Default::default() };
         app.look();
         app.read_folder(true); // a first start: nothing works before the folder is known
         app
@@ -361,16 +363,31 @@ impl App {
         }
     }
 
+    /// While a change runs: whether files of a gigabyte are on their way. The motions have a bar of their own.
+    fn watch_large(&mut self, ctx: &Context) {
+        if self.busy.is_none_or(|since| since.elapsed() < Duration::from_millis(500)) || !self.mot_idle() { self.large = Default::default(); return }
+        ctx.request_repaint_after(Duration::from_millis(100));
+        if self.large.2.is_some_and(|asked| asked.elapsed() < Duration::from_millis(250)) { return }
+        self.large.2 = Some(Instant::now());
+        self.back.beside(|me| motions::core(&me.home, "motions/progress", b"{}"), |app, got| if let (Some(Ok(v)), true) = (got, app.busy.is_some()) {
+            app.large.0 = text(&v, "step").into();
+            app.large.1 = v["done"].as_f64().unwrap_or(0.0).clamp(0.0, 1.0) as f32;
+        });
+    }
+
     fn bar(&mut self, ui: &mut Ui, gut: f32) {
         let narrow = ui.max_rect().width() < 760.0;
         let play = vec2(if narrow { 170.0 } else { 230.0 }, 64.0);
         let t = ty(Cut::Body, 19.0, if self.status.1 == Tone::Error { WARN } else { TEXT }).line(1.3);
         let wide = ui.max_rect().width() - 2.0 * gut - play.x - 40.0 - if self.has_update() { 214.0 } else { 0.0 };
-        let words = lay(ui, &self.status.0, t, wide - 20.0, Some(8));
+        self.watch_large(ui.ctx());
+        let doing = if self.large.0.is_empty() { self.status.0.clone() } else { format!("{} … {:.0} %", self.large.0, self.large.1 * 100.0) };
+        let words = lay(ui, &doing, t, wide - 20.0, Some(8));
         let h = words.size().y.max(play.y) + 22.0;
         egui::Panel::bottom("bar").exact_size(h).show_separator_line(false).frame(egui::Frame::NONE.fill(Color32::from_rgba_unmultiplied(0, 6, 9, 232))).show(ui, |ui| {
             let full = ui.max_rect();
             ui.painter().hline(full.x_range(), full.top(), Stroke::new(1.0, teal_line()));
+            if !self.large.0.is_empty() { ui.painter().rect_filled(Rect::from_min_size(full.min, vec2(full.width() * self.large.1, 4.0)), 0.0, MINT); }
             let mid = full.center().y;
             let beat = if self.status.1 == Tone::Busy { ui.ctx().request_repaint_after(Duration::from_millis(60)); 0.35 + 0.65 * (ui.input(|i| i.time) * 3.14).cos().abs() as f32 } else { 1.0 };
             let first = mid - words.size().y / 2.0 + 12.0;

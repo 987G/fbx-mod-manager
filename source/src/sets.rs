@@ -155,7 +155,7 @@ impl Loader {
         let count = self.reach(&to)?;
         self.sweep()?;
         if self.orphan() { self.clear_orphan()?; }
-        if let Some(how) = self.lost_motions() { return Err(format!("Everything else is off. {how}")) }
+        if let Some(how) = self.lost_files() { return Err(format!("Everything else is off. {how}")) }
         Ok((count, left))
     }
 

@@ -214,7 +214,9 @@ impl Loader {
         if self.state.installed.contains_key(name) {
             self.uninstall(name)?; // its files are the originals already; this forgets the note
         }
+        let makes = self.info(name).ok().and_then(|info| info.makes);
         recycle(&self.home.join("mods").join(name))?;
+        if let Some(kind) = makes { self.forget_made(&kind); }
         self.note_added(name, false)?;
         Ok(shown)
     }
