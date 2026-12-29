@@ -24,6 +24,13 @@ pub(crate) fn is_junk(name: &str) -> bool {
     parts.clone().next() == Some("__MACOSX") || parts.next_back().is_some_and(|last| JUNK.contains(&last.to_lowercase().as_str()))
 }
 
+/// Whether Windows keeps this name for a device.
+pub(crate) fn device(p: &str) -> bool {
+    let stem = p.split('.').next().unwrap_or("").trim_end().to_lowercase();
+    let numbered = |s: &str| stem.strip_prefix(s).is_some_and(|n| n.chars().count() == 1 && "0123456789¹²³".contains(n));
+    ["con", "prn", "aux", "nul", "conin$", "conout$"].contains(&stem.as_str()) || numbered("com") || numbered("lpt")
+}
+
 /// Why an entry must not be unpacked; None when it is safe.
 fn problem(entry: &Entry, seen: &mut BTreeSet<String>) -> Option<&'static str> {
     let name = entry.name.as_str();
@@ -46,11 +53,6 @@ fn problem(entry: &Entry, seen: &mut BTreeSet<String>) -> Option<&'static str> {
     if path.split('/').any(|p| p.ends_with(['.', ' '])) {
         return Some("a name ending in a dot or space");
     }
-    let device = |p: &str| {
-        let stem = p.split('.').next().unwrap_or("").trim_end().to_lowercase();
-        let numbered = |s: &str| stem.strip_prefix(s).is_some_and(|n| n.chars().count() == 1 && "0123456789¹²³".contains(n));
-        ["con", "prn", "aux", "nul", "conin$", "conout$"].contains(&stem.as_str()) || numbered("com") || numbered("lpt")
-    };
     if path.split('/').any(device) {
         return Some("a Windows device name");
     }
@@ -132,7 +134,7 @@ impl Loader {
         self.added().contains_key(name)
     }
 
-    fn note_added(&self, name: &str, there: bool) -> Res<()> {
+    pub(crate) fn note_added(&self, name: &str, there: bool) -> Res<()> {
         let mut all = self.added();
         if there { all.insert(name.into(), true); } else if all.remove(name).is_none() { return Ok(()) }
         write_text(&self.home.join(ADDED), &json!(all).to_string())

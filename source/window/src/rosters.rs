@@ -12,7 +12,7 @@ use crate::{App, many, text};
 
 const LEVELS: [&str; 5] = ["MLB", "AAA", "AA", "A+", "NO CLUB"];
 const PITCHING: [&str; 8] = ["STAMINA", "PITCHING_CLUTCH", "HITS_PER_BF", "HITS_PER_BF_RGHT", "HR_PER_BF", "K_PER_BF_LEFT", "K_PER_BF_RIGHT", "BB_PER_BF"];
-const NAME_RULE: &str = "Use letters, numbers, spaces and - ' . , & ( ) + only, up to 30 characters.";
+pub const NAME_RULE: &str = "Use letters, numbers, spaces and - ' . , & ( ) + only, up to 30 characters.";
 const NEW_HINT: &str = "Your changes make a roster of your own. The one you start from stays as it is.";
 const SAVE_HINT: &str = "You change players inside a franchise or career you are playing. Clubs, contracts and statistics stay as they are. New: try it on a save you can spare first. Your saves are backed up before every change.";
 
@@ -24,7 +24,7 @@ pub struct Rosters {
 }
 
 /// The same rule as in the core, which has the last word.
-fn name_fits(t: &str) -> bool {
+pub fn name_fits(t: &str) -> bool {
     let t = t.split(' ').filter(|w| !w.is_empty()).collect::<Vec<_>>().join(" ");
     let letter = |c: char| c.is_ascii_alphanumeric() || ('\u{c0}'..='\u{24f}').contains(&c) && c != '×' && c != '÷';
     t.is_empty() || t.chars().count() <= 30 && t.chars().all(|c| letter(c) || " -'.,&()+".contains(c)) && t.chars().any(letter)
@@ -201,6 +201,25 @@ impl App {
             if r.lost_focus() && self.ros.typed.is_some() && name_fits(&typed) && self.ros.typed.as_deref() != Some(&kept) { self.keep_name(typed.clone(), |_| {}); }
             let bad = if !name_fits(&typed) { NAME_RULE } else { &self.ros.name_said };
             if !bad.is_empty() { hint(ui, bad, Color32::from_rgb(0xff, 0xb3, 0xa7)); }
+            let (free, added) = (self.busy.is_none(), raw(self, "added") == true);
+            let mut act = 0;
+            ui.horizontal_wrapped(|ui| {
+                ui.spacing_mut().item_spacing = vec2(8.0, 8.0);
+                if button(ui, &self.runs, "ros-add", "ADD A ROSTER", Kind::Ghost, true, free).on_hover_text("From a zip or its BIN files, also from the Switch version. You can drop them onto this window too.").clicked() { act = 1; }
+                if button(ui, &self.runs, "ros-add-folder", "FROM A FOLDER", Kind::Ghost, true, free).on_hover_text("Finds the roster in a folder, whatever else is in it.").clicked() { act = 2; }
+                if added && button(ui, &self.runs, "ros-remove", "REMOVE IT", Kind::Ghost, true, free).on_hover_text("Sends the roster you start from to the Recycle Bin.").clicked() { act = 3; }
+            });
+            ui.add_space(6.0);
+            match act {
+                1 | 2 => self.choose_roster_files(act == 2),
+                3 => if let Some(id) = base.as_str().map(String::from) {
+                    let name = bases.iter().find(|b| b.0 == id).map_or(id.clone(), |b| b.1.clone());
+                    self.confirm(format!("REMOVE {name}?"), "The roster goes to the Recycle Bin. You can put it back from there.", "REMOVE", move |app, yes| if yes {
+                        app.ros_send("roster/remove", json!({"id": id}), |app, v| { app.look(); format!("{} is in the Recycle Bin.", text(v, "name")) });
+                    });
+                },
+                _ => {}
+            }
         }
         ui.add_space(4.0);
         let wide = ui.available_width();

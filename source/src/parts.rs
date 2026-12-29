@@ -306,7 +306,9 @@ fn same(a: &str, b: &str) -> bool {
 
 impl Loader {
     pub(crate) fn rosters_in(&self, name: &str) -> Res<Vec<Roster>> {
-        Ok(self.parts(name)?.map(|doc| doc.rosters).unwrap_or_default())
+        let mut all = self.parts(name)?.map(|doc| doc.rosters).unwrap_or_default();
+        if !all.is_empty() { all.extend(self.added_rosters()); } // a mod that has a choice of rosters offers these too
+        Ok(all)
     }
 
     pub(crate) fn wishes_now(&self, name: &str) -> Res<Wishes> {
@@ -362,6 +364,10 @@ impl Loader {
                 _ => return Err(format!("{name}: {} may not be there, only {DLL} and plain files in {OWN}.", path.display())),
             }
         }
+        // the one of the real motions, when the mod does not bring it itself and has their part
+        if let Some((file, path, part)) = self.motion_own() && self.parts(name)?.is_some_and(|doc| doc.ready().any(|p| p.id == part)) {
+            own.entry(file).or_insert(path);
+        }
         Ok((library.ok_or_else(|| format!("{name} has no native\\{DLL}."))?, own))
     }
 
@@ -388,8 +394,9 @@ impl Loader {
     /// The files for the game folder that go with these parts.
     fn wanted_files(&self, name: &str, doc: &Doc, on: &Wishes) -> BTreeMap<String, PathBuf> {
         let root = self.home.join("mods").join(name).join("game");
-        let files = doc.ready().filter(|p| on.get(&p.id) == Some(&true)).flat_map(|p| &p.files);
-        files.map(|rel| (rel.clone(), root.join(rel))).collect()
+        let on = || doc.ready().filter(|p| on.get(&p.id) == Some(&true));
+        let files = on().flat_map(|p| &p.files).map(|rel| (rel.clone(), root.join(rel)));
+        files.chain(on().flat_map(|p| self.motion_files(&p.id))).collect()
     }
 
     /// Whether switching goes through this module. A mod that is noted can be switched off with a broken folder too.
@@ -522,6 +529,11 @@ impl Loader {
             return Ok(0);
         }
         let game = self.game()?;
+        // everything is right already: hundreds of megabytes need not be read for another part's switch
+        if !want.is_empty() && self.files_mode(name, true)? == Mode::On && want.keys().eq(have.keys())
+            && want.iter().all(|(rel, source)| self.known_sum(source).is_ok_and(|ours| have.get(rel) == Some(&ours))) {
+            return Ok(0);
+        }
         let (mut jobs, mut keep, mut new) = (Vec::new(), Vec::new(), Sums::new());
         let mut sizes = Vec::new(); // file, size of the original, size it will have
         for (rel, source) in want {
@@ -533,7 +545,7 @@ impl Loader {
             if let Some(other) = self.data_mod_in(rel)? {
                 return Err(format!("{name} and {other} both change {rel}. Turn off {other} first."));
             }
-            let ours = sum(source)?;
+            let ours = self.known_sum(source)?;
             let (now, owner) = self.look(rel)?;
             let mut original = self.original(rel);
             match owner {
@@ -569,6 +581,9 @@ impl Loader {
             }
             jobs.push(Job { rel: rel.clone(), source, sum: old });
         }
+        // going back the other way round: never the game's own clips beside a table that names more of them
+        let back = want.is_empty();
+        if back { jobs.reverse(); }
         let path = self.program().join(LIST);
         // without a list there is nothing to set back: FastballX makes a new one
         let before = if path.is_file() || !want.is_empty() { Some(at(fs::read(&path), "read", &path)?) } else { None };
@@ -611,8 +626,13 @@ impl Loader {
             loader.state.more.stamps.retain(|key, _| of_library(key));
             loader.state.more.moving = Some(name.to_string());
             loader.save()?;
+            loader.clear_marks();
+            if relist && back { at(fs::rename(&part, &path), "replace", &path)?; }
             loader.swap(&jobs)?;
-            if relist { at(fs::rename(&part, &path), "replace", &path) } else { Ok(()) }
+            if relist && !back { at(fs::rename(&part, &path), "replace", &path)?; }
+            let motions: Vec<_> = want.keys().filter(|rel| loader.is_motion(rel)).map(|rel| (rel.clone(), game.join(rel))).collect();
+            if !motions.is_empty() { loader.write_marks(&motions); }
+            Ok(())
         };
         ready(self).inspect_err(|_| drop(fs::remove_file(&part)))?;
         if new.is_empty() {
@@ -623,6 +643,55 @@ impl Loader {
         self.state.more.moving = None;
         self.save()?;
         Ok(jobs.len())
+    }
+
+    /// The mod that has this file in the game gets all files of its parts again, as far as they are not there yet.
+    pub(crate) fn renew_files(&mut self, rel: &str) -> Res<()> {
+        let Some(name) = self.noted().into_iter().find(|name| self.state.installed.get(name).is_some_and(|files| files.contains_key(rel))) else { return Ok(()) };
+        let Some(doc) = self.parts(&name)? else { return Ok(()) };
+        let on = self.wishes(&name, &doc)?;
+        let want = self.wanted_files(&name, &doc, &on);
+        let _closed = self.hold_game_closed()?;
+        self.set_files(&name, &want).map(drop)
+    }
+
+    /// An update or a repair of FastballX writes its list anew while the files of our parts stay: their sizes are put in again.
+    /// Only where the list has the original's size and the file is really ours. Returns how many were.
+    pub fn mend_list(&mut self) -> Res<usize> {
+        let path = self.program().join(LIST);
+        if self.state.more.moving.is_some() || !path.is_file() { return Ok(0) }
+        let (mut list, mut count) = (at(fs::read(&path), "read", &path)?, 0);
+        let game = self.game()?;
+        for name in self.noted() {
+            for (rel, ours) in self.state.installed.get(&name).cloned().unwrap_or_default() {
+                let file = game.join(&rel);
+                let (Some(place), Ok(real), Ok(old)) = (size_in(&list, &rel), size(&file), size(&self.original(&rel))) else { continue };
+                if real == old || list[place.clone()] != *old.to_string().as_bytes() { continue }
+                if !self.unchanged(&rel, &file) && sum(&file)? != ours { continue }
+                list.splice(place, real.to_string().into_bytes());
+                count += 1;
+            }
+        }
+        if count > 0 {
+            let _closed = self.hold_game_closed()?;
+            let part = beside(&path);
+            let written = fs::write(&part, &list).and_then(|()| fs::OpenOptions::new().write(true).open(&part)?.sync_all()).and_then(|()| fs::rename(&part, &path));
+            at(written, "write", &path).inspect_err(|_| drop(fs::remove_file(&part)))?;
+            crate::report::note(&self.home, &format!("FastballX's list of files was new: {count} sizes put in again"));
+        }
+        Ok(count)
+    }
+
+    /// Does something while every mod with parts that is on is out of the game, and puts it back in. If it cannot go back in with
+    /// what is new, the error says so and it stays off.
+    pub(crate) fn with_parts_out(&mut self, work: impl FnOnce(&mut Self) -> Res<()>) -> Res<()> {
+        let on: Vec<String> = self.noted().into_iter().filter(|name| self.mode(name).is_ok_and(|mode| mode != Mode::Off)).collect();
+        for name in &on { self.uninstall(name)?; }
+        let done = work(self);
+        for name in &on {
+            self.install(name).map_err(|e| format!("{} {name} is off now: {e}", done.as_ref().err().map_or("", String::as_str)).trim().to_string())?;
+        }
+        done
     }
 
     /// The older mods this one takes the place of, as far as they are on.
@@ -1010,6 +1079,10 @@ impl Loader {
         for name in self.noted() {
             if self.mode(&name) == Ok(Mode::Off) { self.parts_off(&name)?; }
         }
+        // a copy that was cut off in the middle can be hundreds of megabytes; without the game's folder there is none to clear
+        if let Ok(game) = self.game() {
+            for rel in self.state.originals.keys() { let _ = fs::remove_file(beside(&game.join(rel))); }
+        }
         let list = self.program().join(talk::WISHES);
         let off = |line: &str| line.trim().is_empty() || line.trim().ends_with("=0");
         if !self.dll().exists() && fs::read_to_string(&list).is_ok_and(|text| text.lines().all(off)) {
@@ -1059,6 +1132,7 @@ impl Loader {
             count += 1;
         }
         let _ = fs::remove_file(beside(&target)); // left by a power cut
+        if back.is_none() { let _ = fs::remove_file(self.own(talk::DIARY)); } // the library writes it anew at every start
         // after the library, which reads them. One that was changed since is not ours any more and stays
         for (file, md5) in &note.own {
             let path = self.own(file);
@@ -1077,12 +1151,28 @@ impl Loader {
         Ok(count)
     }
 
+    /// After an update of the manager: a mod with parts that is on with an older library than the one in its folder is taken out
+    /// and put in again. Returns whether one was.
+    pub fn renew_library(&mut self) -> Res<bool> {
+        let mut old = false;
+        for name in self.noted() {
+            let Ok(Some(doc)) = self.parts(&name) else { continue };
+            let Ok((library, _)) = self.native(&name) else { continue };
+            let note = &self.state.more.libraries[&name];
+            let other = doc.version != note.version || sum(&library)? != note.new;
+            old |= other && self.library_mode(&name, false)? == Mode::On;
+        }
+        if old { self.with_parts_out(|_| Ok(()))?; }
+        Ok(old)
+    }
+
     // ---- before PLAY
 
     /// What has to be done before the game starts: the saves are copied once for each version of a mod with parts, and
     /// the wishes are written anew.
     pub fn before_play(&mut self) -> Res<()> {
         self.leave_note();
+        self.mend_list()?;
         for name in self.noted() {
             let _ = self.note_stamps(&name);
             let mode = self.library_mode(&name, true)?;

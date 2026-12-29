@@ -14,7 +14,7 @@ For the Switch version there is [Show Mod Manager](https://github.com/987G/fastb
 ## What you need
 
 - Windows 10 or 11 (64-bit) and a processor with AVX2.
-- FastballX 0.1.0, with the game installed in it (press **Install** there once) and the game's update 01.018.000.
+- FastballX 0.1.0 or 0.1.1, with the game installed in it (press **Install** there once) and the game's update 01.018.000.
 
 ## Start
 
@@ -57,9 +57,14 @@ The mods are all off when you start the manager for the first time. What each pa
 ## Good to know
 
 - **Your saves:** the manager can make backups of them and put one back (SETTINGS). Make one before you try things out.
-- **After FastballX repairs or updates the game**, mods that change the game's program are off. Switch them on again. If a mod
-  doesn't fit a new version of FastballX, it changes nothing and says so.
-- **Rosters:** no finished rosters come with it. A franchise or career you already started keeps its own roster unless you change it.
+- **After FastballX repairs or updates the game**, switch your mods on again: the ones that change the game's program are off after it. If a mod doesn't fit a new version of
+  FastballX, it changes nothing and says so.
+- **Rosters:** no finished rosters come with it. ADD A ROSTER takes one you have as files, also from the Switch version; a roster you saved
+  inside the game can't be added. A franchise or career you already started keeps its own roster unless you change it.
+- **Real pitching motions:** a download of its own. They replace three of the game's animation files; ALL OFF puts your own files back.
+  Franchises and careers you save with the real motions remember them. With Simulation++ off or removed, those pitchers, and that can be most of the league, throw with a standard windup until you switch it on again.
+  In the game's player editor, those pitchers have their own delivery, marked (Pitching++).
+- **Pitch mix:** if the game says that a pitcher's pitch usage doesn't add up to 100% when you save him in the player editor, choose Auto Fix Up.
 - **Going back:** press ALL OFF, which switches the game fixes off too, then delete the manager's folder. Don't delete the folder while a mod is on: the
   original parts of your game are kept in it.
 - **New version:** press ALL OFF in the old manager and close it, unzip the new one over the old folder and let Windows replace

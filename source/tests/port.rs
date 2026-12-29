@@ -1160,3 +1160,148 @@ fn a_report_without_the_player_and_the_songs() {
         if user.len() > 2 && name.starts_with("game-before") { assert!(!text.contains(&user), "{name}: {text}"); }
     }
 }
+
+// ---- ADD A ROSTER
+
+fn raw(r: &Rig, what: &str, body: &[u8]) -> Result<Value, String> { port::act(&r.home(), what, body).unwrap() }
+/// A zip with files of any bytes, not packed.
+fn zip_of(files: &[(&str, &[u8])]) -> Vec<u8> {
+    let crc = |data: &[u8]| !data.iter().fold(!0u32, |c, b| (0..8).fold(c ^ u32::from(*b), |c, _| if c & 1 == 1 { c >> 1 ^ 0xEDB8_8320 } else { c >> 1 }));
+    let (mut out, mut list) = (Vec::new(), Vec::new());
+    for (name, data) in files {
+        let (n, start) = (data.len() as u32, out.len() as u32);
+        let mut head = vec![20, 0, 0, 0, 0, 0, 0, 0, 0, 0];
+        for v in [crc(data), n, n] { head.extend(v.to_le_bytes()); }
+        head.extend((name.len() as u16).to_le_bytes());
+        head.extend([0, 0]);
+        out.extend([b"PK\x03\x04", &head[..], name.as_bytes(), data].concat());
+        list.extend([b"PK\x01\x02\x14\0", &head[..], &[0; 10], &start.to_le_bytes(), name.as_bytes()].concat());
+    }
+    let (at, long, count) = (out.len() as u32, list.len() as u32, (files.len() as u16).to_le_bytes());
+    out.extend(list);
+    out.extend([b"PK\x05\x06\0\0\0\0", &count[..], &count, &long.to_le_bytes(), &at.to_le_bytes(), &[0, 0]].concat());
+    out
+}
+
+/// The files of the rig's roster "Base", with a jersey or so different from the game's.
+fn others(r: &Rig) -> (Vec<u8>, Vec<u8>) {
+    let mut players = r.stat("game", "PLAYERS.BIN");
+    let last = players.len() - 5;
+    players[last] ^= 1; // a rating
+    (players, r.stat("game", "ROSTERS.BIN"))
+}
+fn lay(r: &Rig, rel: &str, data: &[u8]) { r.put(rel, ""); fs::write(r.0.join(rel), data).unwrap(); }
+fn at_(r: &Rig, rels: &[&str]) -> Value { json!(rels.iter().map(|rel| r.0.join(rel).to_string_lossy().into_owned()).collect::<Vec<_>>()) }
+
+#[test]
+fn a_roster_from_the_switch_version() {
+    let r = Rig::roster("addswitch");
+    let (players, rosters) = others(&r);
+    let zip = zip_of(&[("Pack/mod.json", br#"{"name": "Max: 2027 roster!", "version": "3"}"#), ("Pack/romfs/FRONTEND/STATS/PLAYERS.BIN", &players), ("Pack/romfs/FRONTEND/STATS/ROSTERS.BIN", &rosters),
+        ("Pack/romfs/FRONTEND/STATS/STATS_INJ.BIN", b"numb"), ("Pack/romfs/TEXTURES/A.TEX", b"x"), ("Pack/exefs/a.dll", b"x")]);
+    lay(&r, "in/Some.zip", &zip);
+    assert_eq!(raw(&r, "import?name=Some.zip", &zip), Ok(json!({"roster": true})), "asked for on HOME, it goes the same way");
+    let before = r.act("roster", json!({})).unwrap()["bases"].as_array().unwrap().len();
+    let paths = at_(&r, &["in/Some.zip"]);
+    assert_eq!(r.act("roster/see", json!({"paths": paths})), Ok(json!({"name": "Max 2027 roster", "left": true})));
+    assert!(!r.there("home/mods/Max 2027 roster"), "only looked at");
+    let done = r.act("roster/add", json!({"paths": paths, "name": "Max's"})).unwrap();
+    assert_eq!((&done["id"], &done["inside"], &done["left"]), (&json!("Max's"), &Value::Null, &json!(true)));
+    let there = |file: &str| r.stat("home/mods/Max's/files", file);
+    for copy in ["", "_INJ", "_LIVE"] {
+        assert_eq!((there(&format!("PLAYERS{copy}.BIN")) == players, there(&format!("ROSTERS{copy}.BIN")) == rosters, there(&format!("STATS{copy}.BIN"))), (true, true, b"numb".to_vec()), "{copy}");
+    }
+    assert!(!r.there("home/mods/Max's/files/TEXTURES") && !r.there("home/mods/Max's/exefs") && !r.there("home/mods/.import"));
+    assert_eq!(r.act("roster", json!({})).unwrap()["bases"].as_array().unwrap().len(), before + 1);
+    // into the game and out again, byte for byte
+    let all = |r: &Rig| ["PLAYERS", "PLAYERS_INJ", "PLAYERS_LIVE", "ROSTERS", "ROSTERS_INJ", "ROSTERS_LIVE", "STATS", "STATS_INJ", "STATS_LIVE"].map(|f| r.stat("game", &format!("{f}.BIN")));
+    let own = all(&r);
+    assert!(r.on().is_empty(), "never on by itself");
+    r.loader().install("Max's").unwrap();
+    assert!(r.stat("game", "PLAYERS_LIVE.BIN") == players && r.stat("game", "STATS.BIN") == b"numb");
+    let two = r.loader().install("Base").unwrap_err();
+    assert!(two.contains("Turn off Max's first"), "one roster at a time: {two}");
+    r.loader().all_off().unwrap();
+    assert!(all(&r) == own);
+    // the same again
+    assert!(r.act("roster/see", json!({"paths": paths})).unwrap_err().contains("already have this roster: Max's"));
+}
+
+#[test]
+fn a_roster_from_files_and_folders() {
+    let r = Rig::roster("addfiles");
+    let (players, rosters) = others(&r);
+    let see = |paths: &Value| r.act("roster/see", json!({"paths": paths}));
+    lay(&r, "in/dump/app0/deep/frontend/stats/players_live.bin", &players);
+    lay(&r, "in/dump/app0/deep/frontend/stats/rosters_live.bin", &rosters);
+    lay(&r, "in/dump/app0/deep/frontend/stats/PLAYERS.BIN", b"half a pair");
+    lay(&r, "in/dump/app0/eboot.bin", b"x");
+    assert_eq!(see(&at_(&r, &["in/dump"])), Ok(json!({"name": "dump", "left": true})));
+    r.act("roster/add", json!({"paths": at_(&r, &["in/dump"]), "name": "Dumped"})).unwrap();
+    assert!(r.stat("home/mods/Dumped/files", "PLAYERS.BIN") == players, "half a pair is not used");
+    assert!(!r.there("home/mods/Dumped/files/FRONTEND/STATS/STATS.BIN"), "without STATS the game's own stay");
+    r.act("roster/base", json!({"id": "Dumped"})).unwrap();
+    assert_eq!(r.act("roster", json!({})).unwrap()["added"], json!(true));
+    for (name, said) in [("dumped", "already have"), ("", "Type a name"), ("a/b", "letters, numbers"), ("con", "Windows"), ("My roster", "already have")] {
+        let got = r.act("roster/add", json!({"paths": at_(&r, &["in/dump"]), "name": name})).unwrap_err();
+        assert!(got.contains(said), "{name}: {got}");
+    }
+    // loose, and what does not fit: each time a sentence, and no new mod
+    let mut second = players.clone();
+    let last = second.len() - 6;
+    second[last] ^= 1;
+    lay(&r, "in/loose/PLAYERS.BIN", &second);
+    lay(&r, "in/loose/ROSTERS.BIN", &rosters);
+    assert_eq!(see(&at_(&r, &["in/loose/PLAYERS.BIN", "in/loose/ROSTERS.BIN"])).unwrap()["name"], json!("loose"));
+    let own = r.stat("game", "PLAYERS.BIN");
+    let mut foreign = players.clone();
+    foreign[40] ^= 1; // in the description of the tables
+    let mut wild = rosters.clone();
+    let end = wild.len() - 1;
+    wild[end] = 0x7f; // a man who is not there
+    for (n, (p, q, said)) in [(&players[..players.len() - 1], &rosters[..], "another update"), (&foreign[..], &rosters[..], "another update"), (b"nonsense".as_slice(), &rosters[..], "another update"),
+        (&own[..], &rosters[..], "the game's own roster"), (&players[..], &wild[..], "damaged")].into_iter().enumerate() {
+        lay(&r, &format!("in/bad{n}/PLAYERS.BIN"), p);
+        lay(&r, &format!("in/bad{n}/ROSTERS.BIN"), q);
+        let got = see(&at_(&r, &[&format!("in/bad{n}")])).unwrap_err();
+        assert!(got.contains(said), "{n}: {got}");
+        assert!(r.act("roster/add", json!({"paths": at_(&r, &[&format!("in/bad{n}")]), "name": "Bad"})).is_err());
+    }
+    assert!(see(&at_(&r, &["in/loose/PLAYERS.BIN"])).unwrap_err().contains("Half of the roster"));
+    assert!(see(&at_(&r, &["in/dump/app0/eboot.bin"])).unwrap_err().contains("There is no roster"));
+    assert!(see(&at_(&r, &["in"])).unwrap_err().contains("more than one roster"));
+    lay(&r, "in/broken.zip", b"PK nonsense");
+    assert!(see(&at_(&r, &["in/broken.zip"])).unwrap_err().contains("not a usable zip"));
+    assert!(!r.there("home/mods/Bad") && !r.there("home/mods/.import") && r.on().is_empty());
+}
+
+#[test]
+fn what_is_taken_for_a_roster() {
+    let r = Rig::roster("addwhat");
+    let import = |files: &[(&str, &[u8])]| raw(&r, "import?name=x.zip", &zip_of(files));
+    let (p, q) = ("FRONTEND/STATS/PLAYERS.BIN", "FRONTEND/STATS/ROSTERS.BIN");
+    let doc = br#"{"name": "X", "version": "1", "description": ""}"#.as_slice();
+    assert_eq!(import(&[(p, b"x"), (q, b"x")]), Ok(json!({"roster": true})), "without mod.json");
+    assert_eq!(import(&[("mod.json", doc), (&format!("files/{p}"), b"x"), (&format!("files/{q}"), b"x")]), Ok(json!({"roster": true})));
+    assert!(import(&[("mod.json", doc), ("romfs/A.TEX", b"x")]).unwrap_err().contains("Switch version"));
+    // more than a roster: a mod as ever
+    assert_ne!(import(&[("mod.json", doc), (&format!("files/{p}"), b"x"), (&format!("files/{q}"), b"x"), ("files/A.TEX", b"x")]), Ok(json!({"roster": true})));
+}
+
+#[test]
+fn an_added_roster_in_the_choice_of_another_mod() {
+    let r = inside("addchoice");
+    let (players, rosters) = others(&r);
+    lay(&r, "in/new/PLAYERS.BIN", &players);
+    lay(&r, "in/new/ROSTERS.BIN", &rosters);
+    let before = r.loader().roster_choice("S").unwrap().unwrap().picked;
+    let done = r.act("roster/add", json!({"paths": at_(&r, &["in/new"]), "name": "Added one"})).unwrap();
+    assert!(done["inside"].is_string());
+    let choice = r.loader().roster_choice("S").unwrap().unwrap();
+    assert!(choice.options.iter().any(|o| o.id == "added:Added one" && o.name == "Added one"));
+    assert_eq!(choice.picked, before, "adding picks nothing");
+    assert!(r.loader().absorbed().unwrap().contains("Added one"), "no line of its own on HOME");
+    r.act("roster/choose", json!({"id": "added:Added one"})).unwrap();
+    assert!(r.act("roster/remove", json!({"id": "Added one"})).unwrap_err().contains("picked on HOME"));
+    assert!(r.act("roster/remove", json!({"id": "Base"})).is_err());
+}

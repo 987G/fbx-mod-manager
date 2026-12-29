@@ -1052,7 +1052,8 @@ fn part_files_after_a_new_list() {
     r.loader().install(SIM).unwrap();
     repair();
     assert_eq!(r.loader().mode(SIM), Ok(Mode::Partly));
-    assert!(r.loader().before_play().unwrap_err().contains("are not complete"));
+    assert_eq!((r.loader().before_play(), r.list()), (Ok(()), r.list_on()), "PLAY mends it by itself");
+    repair();
     r.set(&[("d", true)]).unwrap();
     assert_eq!((r.list(), r.loader().mode(SIM), r.loader().before_play()), (r.list_on(), Ok(Mode::On), Ok(())));
     repair();
@@ -1245,14 +1246,19 @@ fn own_files_round_trip() {
     assert_eq!(r.loader().uninstall(SIM), Ok(3));
     assert_eq!((r.own(), r.loader().mode(SIM)), (None, Ok(Mode::Off)));
     assert!(r.state().get("stamps").is_none());
-    // what the library wrote there stays, and so does the folder
-    r.loader().install(SIM).unwrap();
+    // what somebody else put there stays, and so does the folder; the library's own diary goes
+    fs::create_dir_all(r.fbx("simpp")).unwrap();
     fs::write(r.fbx("simpp/status.txt"), "s").unwrap();
+    r.loader().install(SIM).unwrap();
+    r.loader().uninstall(SIM).unwrap();
+    assert_eq!(r.own(), None);
+    r.loader().install(SIM).unwrap();
+    fs::write(r.fbx("simpp/notes.txt"), "s").unwrap();
     assert_eq!(r.loader().mode(SIM), Ok(Mode::On));
     r.loader().uninstall(SIM).unwrap();
-    assert_eq!(r.own().as_deref(), Some("status.txt=s"));
+    assert_eq!(r.own().as_deref(), Some("notes.txt=s"));
     r.loader().install(SIM).unwrap();
-    assert_eq!(r.own().as_deref(), Some("SLIDE.XBN=slides b-2.bin=b status.txt=s"));
+    assert_eq!(r.own().as_deref(), Some("SLIDE.XBN=slides b-2.bin=b notes.txt=s"));
 }
 
 #[test]

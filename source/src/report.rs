@@ -48,11 +48,16 @@ pub fn full_name() -> String {
     String::from_utf16_lossy(&out).split('\0').next().unwrap_or("").trim().to_string()
 }
 
-fn free(folder: &Path) -> String {
+/// None: Windows does not say.
+pub(crate) fn free_bytes(folder: &Path) -> Option<u64> {
     let (path, mut bytes) = (wide(&folder.display().to_string()), 0u64);
     // SAFETY: the text ends with zero; the two numbers not wanted may be null.
     let ok = unsafe { GetDiskFreeSpaceExW(path.as_ptr(), &raw mut bytes, std::ptr::null_mut(), std::ptr::null_mut()) };
-    if ok == 0 { "unknown".into() } else { format!("{} GB free", bytes / 1_000_000_000) }
+    (ok != 0).then_some(bytes)
+}
+
+fn free(folder: &Path) -> String {
+    free_bytes(folder).map_or_else(|| "unknown".into(), |bytes| format!("{} GB free", bytes / 1_000_000_000))
 }
 
 /// Year-month-day hour:minute:second on this PC's clock.

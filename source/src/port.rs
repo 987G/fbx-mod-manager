@@ -33,7 +33,7 @@ fn decoded(text: &str) -> String {
 
 /// A line for the manager's log: what was asked for and how it ended.
 pub fn log(home: &Path, what: &str, body: &[u8], result: &Res<Value>) {
-    if result.is_ok() && ["saves", "music", "sets", "report/file", "careers", "roster", "roster/player", "running/list", "running/open", "running/player", "fastballx/where", "fixes", "picture"].contains(&what) {
+    if result.is_ok() && ["saves", "music", "sets", "report/file", "careers", "roster", "roster/player", "roster/see", "running/list", "running/open", "running/player", "fastballx/where", "fixes", "picture", "motions", "motions/is", "motions/progress"].contains(&what) {
         return; // only looked at
     }
     // a zip is never written out, whatever its size, nor is anything that is not plain text
@@ -49,7 +49,7 @@ pub fn log(home: &Path, what: &str, body: &[u8], result: &Res<Value>) {
 
 /// At the manager's start: a restore that was cut short is ended.
 pub fn start(home: &Path) {
-    let result = Loader::new(home).and_then(|mut loader| loader.finish_restore());
+    let result = Loader::new(home).and_then(|mut loader| { loader.finish_restore()?; loader.tidy_motions(); if loader.game().is_ok() { loader.mend_list()?; loader.complete_marks(); loader.complete_names()?; } Ok(()) });
     report::note(home, &format!("FBX Mod Manager {} started", env!("CARGO_PKG_VERSION")));
     if let Err(e) = result {
         report::note(home, &e);
@@ -136,6 +136,12 @@ pub fn act(home: &Path, what: &str, body: &[u8]) -> Option<Res<Value>> {
             Some(on) => Loader::new(home).and_then(|mut loader| loader.set_fixes(on)).map(|()| json!({})),
             None => Err("That is not a choice.".into()),
         },
+        "motions" => Loader::new(home).and_then(|loader| loader.motions()).map(|shown| json!(shown)),
+        "motions/add" => Loader::new(home).and_then(|mut loader| loader.add_motions(std::path::Path::new(&text("path")))).map(|shown| json!(shown)),
+        "motions/remove" => Loader::new(home).and_then(|mut loader| loader.remove_motions()).map(|shown| json!(shown)),
+        "library/renew" => Loader::new(home).and_then(|mut loader| loader.renew_library()).map(|renewed| json!({"renewed": renewed})),
+        "motions/is" => Ok(json!({"yes": crate::motions::is_pack(std::path::Path::new(&text("path")))})),
+        "motions/progress" => { let (step, done) = crate::motions::progress(); Ok(json!({"step": step, "done": done})) }
         "picture" => Loader::new(home).and_then(|loader| loader.picture()).map(|shown| json!(shown)),
         "picture/resolution" => Loader::new(home).and_then(|loader| loader.set_resolution(&text("size"))).map(|()| json!({})),
         "picture/vsync" => match wish["on"].as_bool() {
@@ -171,6 +177,9 @@ pub fn act(home: &Path, what: &str, body: &[u8]) -> Option<Res<Value>> {
             None => Err("Type a whole number of tokens, 1 or more.".into()),
         },
         "roster" => Loader::new(home).and_then(|loader| loader.roster_state()),
+        "roster/see" => Loader::new(home).and_then(|loader| loader.roster_see(&places(&wish))),
+        "roster/add" => Loader::new(home).and_then(|mut loader| loader.roster_add(&places(&wish), &text("name"))),
+        "roster/remove" => Loader::new(home).and_then(|mut loader| loader.roster_remove(&text("id"))).map(|name| json!({"name": name})),
         "roster/base" => Loader::new(home).and_then(|loader| loader.roster_base(&text("id"))).map(|()| json!({})),
         "roster/player" => man(&wish["man"]).and_then(|man| Loader::new(home)?.roster_player(&man)),
         "roster/name" => Loader::new(home).and_then(|loader| loader.roster_rename(&text("name"))).map(|name| json!({"name": name})),
@@ -194,6 +203,7 @@ pub fn act(home: &Path, what: &str, body: &[u8]) -> Option<Res<Value>> {
         "music/start" => Loader::new(home).and_then(|loader| loader.music_start(&text("song"), wish["seconds"].as_f64().unwrap_or(-1.0))).map(|()| json!({})),
         "open" => open(home, &text("what")),
         _ => match what.strip_prefix("import?name=") {
+            Some(_) if crate::added::is_roster(body) != Ok(false) => crate::added::is_roster(body).map(|_| json!({"roster": true})),
             Some(name) if !name.ends_with("&sure") && changes_program(body) => Ok(json!({"ask": true})),
             Some(name) => Loader::new(home).and_then(|mut loader| loader.import(&decoded(name.trim_end_matches("&sure")), body)).map(|id| json!({"id": id})),
             None => return None,
@@ -201,6 +211,9 @@ pub fn act(home: &Path, what: &str, body: &[u8]) -> Option<Res<Value>> {
     };
     Some(result)
 }
+
+/// The files and folders the player chose.
+fn places(wish: &Value) -> Vec<std::path::PathBuf> { wish["paths"].as_array().into_iter().flatten().filter_map(Value::as_str).map(Into::into).collect() }
 
 fn man(value: &Value) -> Res<Man> {
     serde_json::from_value(value.clone()).map_err(|_| "That is not a player.".into())

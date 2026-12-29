@@ -6,17 +6,19 @@
 //! or `parts` in mod.json with a library in `native` (see parts.rs). The game folder is read from FastballX's launcher.ini each time. Originals are kept once in `originals`,
 //! notes in `state.json`; neither holds the game's path, so moving the game to another disk changes nothing.
 
+mod added;
 mod backups;
 mod careers;
 pub mod choice;
 mod clean;
 mod code;
 mod data;
-mod dialog;
+pub mod dialog;
 mod fixes;
 pub mod front;
 mod import;
 mod le90;
+pub mod motions;
 mod music;
 mod other;
 mod parts;
@@ -203,13 +205,15 @@ fn beside(path: &Path) -> PathBuf {
 /// Copies to the name beside the target, down to the disk, and checks the copy.
 fn copy_beside(source: &Path, target: &Path, want: &str) -> Res<PathBuf> {
     let part = beside(target);
-    at(fs::copy(source, &part), "write", &part)?;
-    let file = at(OpenOptions::new().write(true).open(&part), "write", &part)?;
-    at(file.sync_all(), "write", &part)?;
-    drop(file);
-    if sum(&part)? != want {
-        return Err(format!("The copy of {} came out wrong.", source.display()));
-    }
+    let copied = (|| {
+        at(fs::copy(source, &part), "write", &part)?;
+        let file = at(OpenOptions::new().write(true).open(&part), "write", &part)?;
+        at(file.sync_all(), "write", &part)?;
+        drop(file);
+        if sum(&part)? == want { Ok(()) } else { Err(format!("The copy of {} came out wrong.", source.display())) }
+    })();
+    // a disk that ran full is not left full
+    copied.inspect_err(|_| drop(fs::remove_file(&part)))?;
     Ok(part)
 }
 
@@ -498,7 +502,7 @@ impl Loader {
             .ok_or_else(|| format!("There is no mod called \"{name}\"."))
     }
 
-    fn original(&self, rel: &str) -> PathBuf {
+    pub(crate) fn original(&self, rel: &str) -> PathBuf {
         self.home.join("originals").join(rel)
     }
 

@@ -34,6 +34,7 @@ pub enum Sheet {
     Restore { backups: Vec<Value>, chosen: usize },
     Report { files: Option<Res<Vec<Value>>>, shown: String, lines: Vec<String>, said: Said, busy: bool },
     Sets { all: Value, name: String, sure: bool, said: Said },
+    Roster { paths: Vec<String>, name: String, left: bool, busy: bool, said: Said },
 }
 
 pub fn thousands(n: u64) -> String {
@@ -77,11 +78,11 @@ fn amount(typed: &str) -> Option<u64> {
 pub fn encoded(name: &str) -> String { name.bytes().map(|b| if b.is_ascii_alphanumeric() || b".-_".contains(&b) { (b as char).to_string() } else { format!("%{b:02X}") }).collect() }
 
 /// Windows' own window for choosing zips, more than one if wanted.
-fn choose_zips() -> Vec<PathBuf> {
+pub fn choose_files(filter: &str, title: &str) -> Vec<PathBuf> {
     use windows_sys::Win32::UI::Controls::Dialogs::{GetOpenFileNameW, OFN_ALLOWMULTISELECT, OFN_EXPLORER, OFN_FILEMUSTEXIST, OFN_NOCHANGEDIR, OPENFILENAMEW};
     use windows_sys::Win32::UI::WindowsAndMessaging::GetForegroundWindow;
     let wide = |s: &str| s.encode_utf16().chain([0]).collect::<Vec<u16>>();
-    let (filter, title, mut names) = (wide("Zip files\0*.zip\0"), wide("Add a mod from a zip"), vec![0u16; 1 << 16]);
+    let (filter, title, mut names) = (wide(filter), wide(title), vec![0u16; 1 << 16]);
     // SAFETY: a struct of plain numbers and pointers, for which all zeros is valid; the texts live until the call returns
     let ok = unsafe {
         let mut o: OPENFILENAMEW = std::mem::zeroed();
@@ -394,8 +395,8 @@ impl App {
     pub fn show_sheet(&mut self, ctx: &egui::Context) {
         let Some(mut sheet) = self.sheet.take() else { return };
         let full = ctx.content_rect();
-        let small = matches!(sheet, Sheet::Notice(..));
-        let title = match &sheet { Sheet::Notice(t, _) => t.clone(), Sheet::Restore { .. } => "RESTORE A BACKUP".into(), Sheet::Report { .. } => "REPORT A PROBLEM".into(), Sheet::Sets { .. } => "SETS OF MODS".into() };
+        let small = matches!(sheet, Sheet::Notice(..) | Sheet::Roster { .. });
+        let title = match &sheet { Sheet::Notice(t, _) => t.clone(), Sheet::Restore { .. } => "RESTORE A BACKUP".into(), Sheet::Report { .. } => "REPORT A PROBLEM".into(), Sheet::Sets { .. } => "SETS OF MODS".into(), Sheet::Roster { .. } => "ADD A ROSTER".into() };
         let mut next = Next::Stay;
         egui::Modal::new(Id::unique("sheet")).backdrop_color(Color32::from_black_alpha(178)).frame(egui::Frame::NONE.fill(Color32::from_rgb(4, 24, 34)).inner_margin(26.0)).show(ctx, |ui| {
             let wide = (if small { 468.0_f32 } else { 708.0 }).min(full.width() - 84.0);
@@ -505,6 +506,24 @@ impl App {
                 ui.add_space(12.0);
                 para(ui, "Write what went wrong and send the file with it, for example on Discord.");
             }
+            Sheet::Roster { paths, name, left, busy, said: s } => {
+                para(ui, "This roster fits your game. It works for new saves; a save you already play keeps its roster.");
+                if *left { ui.add_space(8.0); para(ui, "Only the roster is taken. The other files with it are left out."); }
+                ui.add_space(14.0);
+                label(ui, "Name");
+                let good = crate::rosters::name_fits(name) && !name.trim().is_empty();
+                let r = field(ui, "roster-name", name, ui.available_width(), 30, "", (!good).then_some(Color32::from_rgb(0xff, 0x8a, 0x7a)), !*busy);
+                if r.changed() { *s = Said::default(); }
+                let enter = r.lost_focus() && ui.input(|i| i.key_pressed(Key::Enter));
+                if !good { crate::league::hint(ui, crate::rosters::NAME_RULE, Color32::from_rgb(0xff, 0xb3, 0xa7)); }
+                said(ui, s);
+                ui.add_space(14.0);
+                if (button(ui, &self.runs, "roster-add", "ADD THIS ROSTER", Kind::Mint, false, good && !*busy).clicked() || enter) && good && !*busy {
+                    (*busy, *s) = (true, Said::plain("Adding the roster …"));
+                    self.add_roster(paths, name);
+                }
+                ui.add_space(10.0);
+            }
             Sheet::Sets { all, name, sure, said: s } => {
                 para(ui, "A set remembers which mods and parts are on. USE switches everything the way it was when you kept it.");
                 let sets = all.as_object().cloned().unwrap_or_default();
@@ -596,9 +615,41 @@ impl App {
     }
 
     // ---- zips
-    pub fn choose_and_add(&mut self) { self.back.beside(|_| choose_zips(), |app, files| app.add(files)); }
+    pub fn choose_and_add(&mut self) { self.back.beside(|_| choose_files("Zip files\0*.zip\0", "Add a mod from a zip"), |app, files| app.add(files)); }
+    // ---- a roster somebody has as files
+    pub fn choose_roster_files(&mut self, folder: bool) {
+        self.back.beside(move |_| if folder { ps5_mods::dialog::folder("Choose the folder with the roster in it").into_iter().collect() } else { choose_files("Rosters (zip or BIN files)\0*.zip;*.bin\0", "Add a roster: a zip, or PLAYERS and ROSTERS together") }, |app, files| app.see_roster(files));
+    }
+    pub fn see_roster(&mut self, places: Vec<PathBuf>) {
+        if places.is_empty() || !self.free() || self.sheet.is_some() { return }
+        let paths: Vec<String> = places.iter().map(|p| p.to_string_lossy().into_owned()).collect();
+        self.begin("Reading the roster …");
+        self.back.call("roster/see", json!({"paths": paths}), Box::new(move |app, got| {
+            app.end(|_| ("Ready.".into(), Tone::Plain));
+            app.sheet = Some(match got {
+                Ok(v) => Sheet::Roster { paths, name: text(&v, "name").into(), left: v["left"] == true, busy: false, said: Said::default() },
+                Err(e) => Sheet::Notice("ADD A ROSTER".into(), vec![e]),
+            });
+        }));
+    }
+    fn add_roster(&mut self, paths: &[String], name: &str) {
+        self.back.call("roster/add", json!({"paths": paths, "name": name}), Box::new(|app, got| match got {
+            Ok(v) => {
+                let name = text(&v, "name");
+                let first = match v["inside"].as_str() { Some(inside) => format!("{name} is added. Pick it on HOME, in the card of {inside}."), None => format!("{name} is added. Switch it on on HOME.") };
+                if v["inside"].is_null() { app.picked = text(&v, "id").into(); app.top_card = true; }
+                app.sheet = Some(Sheet::Notice("ROSTER ADDED".into(), vec![first, "It works for new saves; a save you already play keeps its roster.".into()]));
+                app.look();
+                if app.page == Page::Rosters { app.open_rosters(); }
+            }
+            Err(e) => if let Some(Sheet::Roster { busy, said, .. }) = &mut app.sheet { (*busy, *said) = (false, Said::bad(e)); },
+        }));
+    }
     pub fn add(&mut self, files: Vec<PathBuf>) {
         if files.is_empty() || !self.free() || self.sheet.is_some() { return }
+        if let Some(pack) = files.iter().find(|p| crate::motions::is_pack(p)).cloned() { self.page = Page::Home; self.add_motions(pack); return }
+        let bin = |p: &PathBuf| p.is_dir() || p.extension().is_some_and(|e| e.eq_ignore_ascii_case("bin"));
+        if self.page == Page::Rosters || files.iter().any(bin) { self.see_roster(files); return }
         self.page = Page::Home;
         self.add_next(files.into(), vec![], vec![], false);
     }
@@ -630,6 +681,11 @@ impl App {
                     if !yes { files.pop_front(); problems.push(format!("{name} was not added.")); }
                     app.add_next(files, added, problems, yes);
                 });
+            }
+            Ok(v) if v["roster"] == true => {
+                let path = files.pop_front();
+                if files.is_empty() && added.is_empty() && problems.is_empty() { app.busy = None; app.see_roster(path.into_iter().collect()); }
+                else { problems.push(format!("{name} holds a roster. Add it by itself.")); app.add_next(files, added, problems, false); }
             }
             Ok(v) => { files.pop_front(); added.push(text(&v, "id").into()); app.add_next(files, added, problems, false); }
             Err(e) => { files.pop_front(); problems.push(e); app.add_next(files, added, problems, false); }

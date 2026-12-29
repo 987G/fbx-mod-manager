@@ -52,7 +52,7 @@ impl Loader {
     fn there(&self, folder: &str) -> bool { self.home.join("mods").join(folder).join("mod.json").is_file() }
 
     /// The mod that has the rosters inside, and its list. A broken mod has none.
-    fn roster_owner(&self) -> Res<Option<(String, Vec<Roster>)>> {
+    pub(crate) fn roster_owner(&self) -> Res<Option<(String, Vec<Roster>)>> {
         Ok(self.mods()?.into_iter().find_map(|name| self.rosters_in(&name).ok().filter(|all| !all.is_empty()).map(|all| (name, all))))
     }
 
@@ -67,7 +67,8 @@ impl Loader {
         if let Some(id) = self.state.more.roster.as_ref().filter(|id| known(id)) { return id.clone() }
         // the first time: the player's own changes if they are in the game, else the first roster there is
         if self.there(roster::MOD) && self.mode(roster::MOD) == Ok(Mode::On) { return MINE.into() }
-        all.iter().find(|r| self.there(&r.folder)).map_or(OWN.into(), |r| r.id.clone())
+        // one the player added is only taken when it is picked
+        all.iter().find(|r| self.there(&r.folder) && !r.id.starts_with(crate::added::ADDED)).map_or(OWN.into(), |r| r.id.clone())
     }
 
     pub fn roster_choice(&self, name: &str) -> Res<Option<Choice>> {

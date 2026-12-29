@@ -1,6 +1,6 @@
 # What's in it
 
-FBX Mod Manager 0.6.4, a public beta, for FastballX 0.1.0 and game update 01.018.000.
+FBX Mod Manager 0.6.7, a public beta, for FastballX 0.1.0 or 0.1.1 and game update 01.018.000.
 
 ## The manager
 
@@ -9,11 +9,13 @@ FBX Mod Manager 0.6.4, a public beta, for FastballX 0.1.0 and game update 01.018
 - Picture (SETTINGS): the resolution, the same setting as in FastballX, and V-Sync against tearing, off at first. V-Sync can make the picture a little later, which you notice when hitting; set FastballX's frame rate limit to "display" with it (F1 in the game).
 - Backs up your saves before the first game with other mods, and whenever you want. It can put a backup back.
 - ROSTERS: change players for the saves you start from now on.
+- REAL PITCHING MOTIONS (new), on the card of Simulation++: with the second download, about 720 major league pitchers move the way MLB's 3D tracking saw them move, and about 500 more get their real arm angle, release point and extension. The manager builds the motions from your game's own files; ALL OFF brings those back. Franchises and careers you save with the real motions remember them. With Simulation++ off or removed, those pitchers, and that can be most of the league, throw with a standard windup until you switch it on again.
+- ADD A ROSTER (new): bring a roster you have as files, also from the Switch version of the game. It is checked first, and nothing is changed when it doesn't fit.
 - ROSTERS, in a running save (new): change players in a save you already play, and give a Road to the Show career tokens. Try it on a save you can spare first.
 - Add mods from a zip, share your own as a zip, and keep sets of mods to switch between.
 - REPORT A PROBLEM makes a zip with the logs for you to send. Nothing is uploaded by itself.
 
-## Simulation++ 0.1 Beta
+## Simulation++ 0.1.1 Beta
 
 This is a beta: it is early, and things will change. Each part has its own switch.
 
@@ -45,9 +47,9 @@ The numbers come mostly from the 2026 MLB season. Made-up and created players ke
 
 **What isn't right yet:** the balls fly like real ones and the fielders stand where real ones stand, but this has only been played in a few games. Doubles, hits, runs, strikeouts and walks don't all match real baseball yet. How hard you hit the ball, base running and simulated games are still the game's own; Fair swing timing only changes when your swing counts.
 
-**Not in it:** the pitchers' real motions, and their quicker delivery with a runner on base. Both would have to be made from the game's own animation files.
+**The pitchers' real motions** are a download of their own beside the manager. Without them, Deliveries only sets the pitchers' real spots on the rubber.
 
-**How far it's tested:** a few innings at a time, in exhibition games and in Road to the Show, also with a controller. A full nine-inning game and a franchise season haven't been tested with it yet.
+**How far it's tested:** a few innings at a time, in exhibition games and in Road to the Show, also with a controller. A full nine-inning game has been played with it on one PC. A franchise season hasn't been tested yet.
 
 **Franchise:** Player development and drafts needs a new franchise. With the game's own roster, the league gets about 10 % more star players over five years than without it; it works best with a roster that has fewer top prospects.
 

@@ -46,9 +46,9 @@ fn fade(ui: &Ui, rect: Rect) {
     ui.painter().add(Shape::mesh(mesh));
 }
 
-const SUB: Type = ty(Cut::Bold, 19.0, TEAL_HI).italic();
-const NOTE: Type = ty(Cut::Body, 15.0, TEXT).line(1.35);
-const ABOUT: Type = ty(Cut::Body, 13.0, TEXT).line(1.35);
+pub const SUB: Type = ty(Cut::Bold, 19.0, TEAL_HI).italic();
+pub const NOTE: Type = ty(Cut::Body, 15.0, TEXT).line(1.35);
+pub const ABOUT: Type = ty(Cut::Body, 13.0, TEXT).line(1.35);
 
 impl App {
     pub fn home_page(&mut self, ui: &mut Ui, room: Rect) {
@@ -341,8 +341,10 @@ impl App {
             let places = m["places"].as_u64().unwrap_or(0) as usize;
             if mode == "partly" { note(ui, "Only some of its files are in the game. Switch it off, then on again.", WARN); }
             if mode == "foreign" { note(ui, if places > 0 { "The game's program holds something else at its places. It is left alone." } else { "Something else has changed its files since. They are left alone." }, WARN); }
+            if let Some(old) = m["older"].as_str() { note(ui, &format!("The game still has version {old} of it. Switch it off, then on again, to get this one."), WARN); }
             // the choice made most often, before the many parts; only for a mod that brings rosters
             if has_parts(m) && m["rosters"].is_object() { ui.add_space(14.0); self.roster_row(ui, m); }
+            if has_parts(m) && m["motions"].is_object() { ui.add_space(14.0); self.motions_box(ui, m); }
             if has_parts(m) { self.parts_box(ui, m, on); }
             let body = |ui: &mut Ui, t: &str| { ui.add_space(6.0); words(ui, t.trim_end(), ty(Cut::Body, 15.0, SOFT).line(1.5)); };
             if !text(m, "notes").is_empty() { head(ui, "Notes"); body(ui, text(m, "notes")); }

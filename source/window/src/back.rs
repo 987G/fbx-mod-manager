@@ -79,6 +79,12 @@ impl Back {
         (ours || loader.hold_game_closed().is_err(), last)
     }
 
+    /// A new version of a mod with a library was unzipped over the old one while it was on: the game still has the old one.
+    fn older(&self, id: &str, version: &str) -> Option<String> {
+        let state: Value = serde_json::from_slice(&fs::read(self.home.join("state.json")).ok()?).ok()?;
+        state["libraries"][id]["version"].as_str().filter(|v| *v != version).map(String::from)
+    }
+
     fn state(&self) -> Res<Value> {
         let mut loader = Loader::new(&self.home)?;
         let (folder, mut problem) = match loader.game() {
@@ -106,9 +112,11 @@ impl Back {
                     value["parts_note"] = json!(loader.parts_note(&id));
                     value["parts_problem"] = json!(loader.parts_problem(&id));
                     value["rosters"] = json!(loader.roster_choice(&id)?);
+                    if value["parts"].as_array().is_some_and(|all| all.iter().any(|p| p["id"] == "deliveries")) && let Some(Ok(v)) = crate::motions::core(&self.home, "motions", b"{}") { value["motions"] = v; }
                 }
                 port::card(&self.home, &loader, &id, &mut value);
                 if let Some(said) = apart::hide(&self.home, &mut value) { songs = said; }
+                if value["mode"] == "on" && let Some(old) = self.older(&id, &info.version) { value["older"] = json!(old); }
                 Ok(value)
             };
             match one() {
@@ -130,6 +138,7 @@ impl Back {
         // Windows' own dialog can stand open for long, and nothing else has to wait for it
         let _turn = (what != "fastballx/choose").then(|| self.turn.lock().unwrap_or_else(PoisonError::into_inner));
         match what {
+            "motions/add" | "motions/remove" => return crate::motions::core(&self.home, what, body).unwrap_or_else(|| Err("This manager can't do that yet.".into())),
             "state" => return self.state(),
             "running" => return Ok(json!({"running": self.game(&Loader::new(&self.home)?).0})),
             "switch" => {

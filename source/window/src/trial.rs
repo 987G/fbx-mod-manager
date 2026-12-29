@@ -34,10 +34,10 @@ mod on {
         raw.events.retain(|e| !matches!(e, Event::PointerMoved(_) | Event::PointerButton { .. } | Event::PointerGone | Event::MouseWheel { .. }));
         raw.focused = true;
         if let Some(at) = run.up.take() { raw.events.push(Event::PointerButton { pos: at, button: PointerButton::Primary, pressed: false, modifiers: Modifiers::NONE }); if run.close { let ctx = ctx.clone(); std::thread::spawn(move || { std::thread::sleep(Duration::from_millis(60)); ctx.send_viewport_cmd(ViewportCommand::Close); ctx.request_repaint(); }); } return }
-        if run.shot.load(Relaxed) || Instant::now() < run.until || !idle { run.seen.clear(); return }
+        if run.shot.load(Relaxed) || Instant::now() < run.until || !idle && !run.steps.front().is_some_and(|s| s.starts_with("!")) { run.seen.clear(); return }
         let last = std::mem::take(&mut run.seen);
         run.last = last;
-        let Some(step) = run.steps.front().cloned() else { return };
+        let Some(step) = run.steps.front().map(|s| s.trim_start_matches('!').to_string()) else { return }; // "!": also while something runs
         let (what, rest) = step.split_once(' ').unwrap_or((&step, ""));
         let place = |run: &Run, key: &str| run.last.get(key).filter(|r| r.is_positive()).map(|r| r.center());
         let mut wait = 160;

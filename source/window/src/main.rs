@@ -7,6 +7,7 @@ mod frame;
 mod home;
 mod league;
 mod look;
+mod motions;
 mod music;
 mod rosters;
 mod settings;
@@ -69,6 +70,9 @@ pub struct App {
     sheet_height: f32,
     ros: rosters::Rosters,
     mus: music::Music,
+    mot: motions::Motions,
+    /// Tried once a start: a newer version of a mod was unzipped over the one that is on.
+    renewed: bool,
 }
 
 pub fn text<'a>(v: &'a Value, key: &str) -> &'a str { v[key].as_str().unwrap_or_default() }
@@ -101,7 +105,7 @@ impl App {
         let (back, done) = Back::new(home.to_owned(), ctx.clone());
         let mut app = App { back, done, runs: Runs::new(ctx), smoke: smoke::Smoke::new(ctx), page: Page::Home, state: json!({"mods": [], "game": {}}), loaded: false, picked: String::new(),
             focus_row: true, top_card: true, busy: None, kept: false, news: None, notes: vec![], noted: BTreeMap::new(), asked: 0, status: ("Reading the mods …".into(), Tone::Busy), ask: None,
-            pictures: HashMap::new(), card_height: 400.0, checked: Instant::now(), checking: false, had_focus: true, home: Default::default(), set: Default::default(), sheet: None, sheet_height: 300.0, ros: Default::default(), mus: Default::default() };
+            pictures: HashMap::new(), card_height: 400.0, checked: Instant::now(), checking: false, had_focus: true, home: Default::default(), mot: Default::default(), renewed: false, set: Default::default(), sheet: None, sheet_height: 300.0, ros: Default::default(), mus: Default::default() };
         app.look();
         app.read_folder(true); // a first start: nothing works before the folder is known
         app
@@ -165,7 +169,11 @@ impl App {
             self.say(if self.mods().iter().any(home::has_parts) { "The game is running. Parts you switch now count from its next start. Close it before you switch other mods." }
                 else { "The game is running. Close it before you switch mods that change files or game code." }, Tone::Plain);
         }
+        else if let Some((name, old)) = self.mods().iter().find_map(|m| Some((text(m, "name").to_string(), m["older"].as_str()?.to_string()))).filter(|_| last.is_empty()) {
+            self.say(format!("The game still has version {old} of {name}. Switch {name} off, then on again."), Tone::Error);
+        }
         else if last.is_empty() { self.say("Ready.", Tone::Plain) } else { self.say(last, Tone::Error) }
+        self.renew();
     }
 
     /// While the game runs only that is asked, so its files are not read beside it; after it, everything is looked at again.
@@ -178,6 +186,23 @@ impl App {
             app.checking = false;
             if app.busy.is_none() && got.is_ok_and(|r| r["running"] == false) { app.look(); }
         }));
+    }
+
+    /// The game still has the version from before an update: offers once a start to put the new one in. Never without a click,
+    /// because with the real motions in the game hundreds of megabytes are written again. After "no" the note about it stays.
+    fn renew(&mut self) {
+        if self.renewed || self.busy.is_some() || self.running() || self.ask.is_some() || self.sheet.is_some() { return }
+        let Some((name, old, new)) = self.mods().iter().find_map(|m| Some((text(m, "name").to_string(), m["older"].as_str()?.to_string(), text(m, "version").to_string()))) else { return };
+        self.renewed = true;
+        self.ask(format!("Put {name} {new} into the game?"), format!("You updated the manager while {name} was on, so the game still has version {old} of it. Your switches stay as they are. With the real pitching motions this takes up to half a minute."), "PUT IT IN", move |app, yes| {
+            if !yes || app.busy.is_some() { return }
+            app.begin(format!("Putting {name} {new} into the game …"));
+            app.back.call("library/renew", json!({}), Box::new(move |app, got| app.end(move |_| match got {
+                Ok(v) if v["renewed"] == true => (format!("The game has {name} {new} now."), Tone::Plain),
+                Ok(_) => ("Ready.".into(), Tone::Plain),
+                Err(e) => (e, Tone::Error),
+            })));
+        });
     }
 
     fn fetch_pictures(&mut self) {
@@ -405,6 +430,7 @@ impl eframe::App for App {
             Page::Music => self.music_page(ui, room),
         }
         let ctx = ui.ctx().clone();
+        self.watch_motions(&ctx);
         self.show_sheet(&ctx);
         self.question(&ctx);
         let mut dropped: Vec<std::path::PathBuf> = ctx.input(|i| i.raw.dropped_files.iter().filter_map(|f| Some(f.path().to_path_buf())).collect());

@@ -15,13 +15,13 @@ use crate::{Loader, Mode, Res, at, read_json, sum, write_text};
 
 pub const MOD: &str = "My roster";
 /// Stands for the game's own roster; no folder can have this name.
-const GAME: &str = "*";
+pub(crate) const GAME: &str = "*";
 /// Which roster "My roster" was built from, and the md5s of its files.
 const BUILT: &str = "built.json";
 const GAME_NAME: &str = "The game's own roster";
-const STATS: &str = "FRONTEND/STATS/";
+pub(crate) const STATS: &str = "FRONTEND/STATS/";
 /// Each file and its two copies for the other modes of the game.
-const COPIES: [&str; 3] = ["", "_INJ", "_LIVE"];
+pub(crate) const COPIES: [&str; 3] = ["", "_INJ", "_LIVE"];
 const PROFS: &str = "PLR_PROFS";
 const RATINGS: &str = "PLR_ATT";
 const SLOTS: &str = "D_ROSTER_HLPR";
@@ -77,7 +77,7 @@ struct Layer {
 const NAME_RULE: &str = "Use letters, numbers, spaces and - ' . , & ( ) + only, up to 30 characters.";
 
 /// The name as it is kept: Latin letters, digits and a few signs. An empty one stands for "My roster".
-fn clean_name(text: &str) -> Res<String> {
+pub(crate) fn clean_name(text: &str) -> Res<String> {
     let letter = |c: char| c.is_ascii_digit() || (c.is_alphabetic() && u32::from(c) < 0x250);
     if !text.chars().all(|c| letter(c) || " -'.,&()+".contains(c)) {
         return Err(NAME_RULE.into());
@@ -121,6 +121,19 @@ impl League {
             return Err("The roster files are not laid out the way the game's are.".into());
         }
         Ok(Self { players, rosters, rows })
+    }
+
+    /// Whether the lists of the clubs name men there are, and the page ROSTERS can show everyone.
+    pub(crate) fn sound(&self) -> Res<()> {
+        let count = self.players.count(PROFS);
+        for club in 0..self.rosters.count(SLOTS) {
+            if self.rosters.get(SLOTS, club, "PLAYER_NUMS")?.chunks_exact(4).any(|n| u32::from_le_bytes([n[0], n[1], n[2], n[3]]) as usize > count) {
+                return Err("A club's list names a man who is not there.".into());
+            }
+        }
+        let men: Vec<(Man, usize)> = self.rows.iter().map(|(man, row)| (man.clone(), *row)).collect();
+        if men.is_empty() { return Err("There is nobody in it.".into()) }
+        self.view(&men, &BTreeSet::new()).map(|_| ())
     }
 
     /// The league inside a save. Its clubs are only read there.
@@ -314,14 +327,17 @@ impl Loader {
         write_text(&path, &serde_json::to_string_pretty(layer).map_err(|e| e.to_string())?)
     }
 
+    /// The game's own file. A mod may have changed it: then the original is kept.
+    pub(crate) fn own_file(&self, rel: &str) -> Option<PathBuf> {
+        let path = if self.state.originals.contains_key(rel) { self.original(rel) } else { self.game().ok()?.join(rel) };
+        path.is_file().then_some(path)
+    }
+
     /// The roster files of a mod that has all of them.
     fn roster_files(&self, id: &str) -> Option<BTreeMap<String, PathBuf>> {
         if id == GAME {
-            let game = self.game().ok()?;
             let all = COPIES.iter().flat_map(|c| ["PLAYERS", "ROSTERS"].map(|f| format!("{STATS}{f}{c}.BIN")));
-            // a mod may have changed it: then the original is kept
-            let own = |rel: String| { let path = if self.state.originals.contains_key(&rel) { self.original(&rel) } else { game.join(&rel) }; path.is_file().then_some((rel, path)) };
-            return all.map(own).collect();
+            return all.map(|rel| self.own_file(&rel).map(|path| (rel, path))).collect();
         }
         let files = self.files(&self.roster_form(id)).ok()?;
         let whole = COPIES.iter().all(|c| ["PLAYERS", "ROSTERS"].iter().all(|f| files.contains_key(&format!("{STATS}{f}{c}.BIN"))));
@@ -352,7 +368,7 @@ impl Loader {
         }
     }
 
-    fn rosters(&self) -> Res<Vec<String>> {
+    pub(crate) fn rosters(&self) -> Res<Vec<String>> {
         self.game()?;
         let mods = self.mods()?.into_iter().filter(|id| id != MOD && self.roster_main(id) == *id); // each roster once, not each of its forms
         Ok(std::iter::once(GAME.to_string()).chain(mods).filter(|id| self.roster_files(id).is_some()).collect())
@@ -384,7 +400,7 @@ impl Loader {
         let mut out = league.view(&men, &changed)?;
         let names: Vec<Value> = self.rosters()?.into_iter().map(|id| json!({"id": id, "name": self.roster_name(&id).0})).collect();
         let on = self.mods()?.iter().any(|m| m == MOD) && self.mode(MOD)? != Mode::Off;
-        for (key, value) in [("base", json!(base)), ("bases", json!(names)), ("notes", json!(notes)), ("name", json!(self.my_roster_name())), ("on", json!(on)), ("newer", json!(self.base_is_newer(&base)?)), ("waiting", json!(self.home.join("roster").join("waiting").exists())),
+        for (key, value) in [("base", json!(base)), ("bases", json!(names)), ("notes", json!(notes)), ("name", json!(self.my_roster_name())), ("on", json!(on)), ("added", json!(self.added_rosters().iter().any(|r| r.folder == base))), ("newer", json!(self.base_is_newer(&base)?)), ("waiting", json!(self.home.join("roster").join("waiting").exists())),
                              ("trades", json!(layer.trades)), ("changes", json!(layer.edits.len() + layer.trades.len()))] {
             out[key] = value;
         }
