@@ -1839,3 +1839,48 @@ fn a_settings_file_of_the_player_beside_the_library_stays() {
     r.loader().all_off().unwrap();
     there("ALL OFF");
 }
+
+// ---- a library that vanished by itself, and nothing left after ALL OFF
+
+#[test]
+fn a_library_that_vanished_bars_nobody() {
+    let r = Rig::sim_own("vanished");
+    r.loader().install(SIM).unwrap();
+    assert!(r.second().install("one").unwrap_err().contains("another FBX Mod Manager folder"));
+    fs::remove_file(r.fbx("version.dll")).unwrap(); // a virus scanner
+    r.second().install("one").unwrap();
+    r.second().uninstall("one").unwrap();
+    // here ALL OFF clears up what is left of it
+    r.loader().all_off().unwrap();
+    assert!(r.state()["libraries"].as_object().is_none_or(|all| all.is_empty()), "{}", r.state());
+    assert!(r.own().is_none() && !r.fbx("simulation.ini").exists() && r.note().is_empty());
+    r.loader().install(SIM).unwrap();
+    assert_eq!(r.loader().mode(SIM), Ok(Mode::On));
+}
+
+#[test]
+fn a_foreign_library_in_its_place_is_left_alone() {
+    let r = Rig::sim("vanished-other");
+    r.loader().install(SIM).unwrap();
+    fs::write(r.fbx("version.dll"), "alien").unwrap();
+    let _ = r.loader().all_off();
+    assert_eq!(fs::read(r.fbx("version.dll")).unwrap(), b"alien");
+    assert!(r.fbx("simulation.ini").exists(), "somebody is there who could read it");
+}
+
+#[test]
+fn all_off_leaves_no_list_of_wishes() {
+    let r = Rig::sim("nolist");
+    r.loader().install(SIM).unwrap();
+    let want = r.parts_on();
+    r.loader().all_off().unwrap();
+    assert!(!r.fbx("simulation.ini").exists() && !r.fbx("version.dll").exists());
+    r.loader().install(SIM).unwrap();
+    assert_eq!(r.parts_on(), want, "the choice is still known");
+    // one mod off, not all: as before
+    r.loader().uninstall(SIM).unwrap();
+    // a list in which something is on is not ours to throw away
+    fs::write(r.fbx("simulation.ini"), "a=0\nb=1\n").unwrap();
+    r.loader().all_off().unwrap();
+    assert_eq!(r.wishes(), "a=0\nb=1\n");
+}

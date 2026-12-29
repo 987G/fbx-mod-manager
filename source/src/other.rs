@@ -16,14 +16,21 @@ fn same(a: &Path, b: &Path) -> bool {
     a == b || fs::canonicalize(a).ok().is_some_and(|a| fs::canonicalize(b).is_ok_and(|b| a == b))
 }
 
-/// Whether the manager in this folder has files in the game.
-fn has_files_in(home: &Path) -> bool {
+/// Whether the manager in this folder has files in the game. `dll`: the library in the game now, its md5. An entry whose library
+/// is gone (a virus scanner, a repair) does not count.
+fn has_files_in(home: &Path, dll: Option<&str>) -> bool {
     let state: Value = fs::read(home.join("state.json")).ok().and_then(|b| serde_json::from_slice(&b).ok()).unwrap_or_default();
     let some = |v: &Value| v.as_object().is_some_and(|o| !o.is_empty());
-    some(&state["libraries"]) || state["installed"].as_object().is_some_and(|mods| mods.values().any(some))
+    let library = |v: &Value| dll.is_some() && v["new"].as_str() == dll;
+    state["libraries"].as_object().is_some_and(|all| all.values().any(library)) || state["installed"].as_object().is_some_and(|mods| mods.values().any(some))
 }
 
 impl Loader {
+    fn dll_now(&self) -> Option<String> {
+        let dll = self.dll();
+        if dll.is_file() { crate::sum(&dll).ok() } else { None }
+    }
+
     fn note(&self) -> PathBuf {
         self.program().join(NOTE)
     }
@@ -35,7 +42,7 @@ impl Loader {
 
     /// The folder of another manager that still has files in this game.
     fn other_home(&self) -> Option<PathBuf> {
-        self.noted_home().filter(|home| !same(home, &self.home) && has_files_in(home))
+        self.noted_home().filter(|home| !same(home, &self.home) && has_files_in(home, self.dll_now().as_deref()))
     }
 
     /// Leaves the note, or takes it away when nothing of this manager is in the game. It only helps, so trouble with it is
@@ -44,7 +51,7 @@ impl Loader {
         if self.other_home().is_some() || !self.program().is_dir() {
             return;
         }
-        if has_files_in(&self.home) {
+        if has_files_in(&self.home, self.dll_now().as_deref()) {
             let text = format!("The mods in this game were put in by the FBX Mod Manager in this folder:\r\n{}\r\n", self.home.display());
             if fs::read_to_string(self.note()).ok().as_ref() != Some(&text) {
                 let _ = write_text(&self.note(), &text);
@@ -60,7 +67,7 @@ impl Loader {
         if let Some(home) = self.other_home() {
             return Err(format!("The game already has mods from another FBX Mod Manager folder: {}. {how} Nothing was changed.", home.display()));
         }
-        let mine = has_files_in(&self.home) || self.noted_home().is_some_and(|home| same(&home, &self.home));
+        let mine = has_files_in(&self.home, self.dll_now().as_deref()) || self.noted_home().is_some_and(|home| same(&home, &self.home));
         let theirs = || fs::read(self.dll()).is_ok_and(|dll| dll.windows(LIBRARY.len()).any(|w| w == LIBRARY));
         if !mine && theirs() {
             return Err(format!("The game already has Simulation++ from another FBX Mod Manager folder. {how} Nothing was changed."));

@@ -152,7 +152,9 @@ impl Loader {
         let inside = self.hidden()?;
         let left = self.mods()?.into_iter().filter(|name| !now.mods.contains_key(name) && !inside.contains(name)).collect();
         let to = Set { mods: now.mods.keys().map(|name| (name.clone(), false)).collect(), fixes: Some(false), ..Set::default() }; // the game as it was made
-        Ok((self.reach(&to)?, left))
+        let count = self.reach(&to)?;
+        self.sweep()?;
+        Ok((count, left))
     }
 
     /// All mods off, and every file a mod ever changed looked at. Returns how many files are the originals again.

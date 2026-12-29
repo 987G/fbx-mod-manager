@@ -1137,3 +1137,26 @@ fn v_sync_that_was_a_mod() {
     assert_eq!(r.loader().use_set("older").unwrap(), Vec::<String>::new());
     assert!(!shown());
 }
+
+// ---- the report names nobody
+
+#[test]
+fn a_report_without_the_player_and_the_songs() {
+    let r = Rig::new("reportnames");
+    let user = std::env::var("USERNAME").unwrap_or_default();
+    r.put("fbx/game/_sd/savedata/CARR0123456789ABCDEF/TITLE", "Zebulon Quux, Brewers 2027\0");
+    r.put("home/saves/2026-12-01-1200 by hand/savedata/CARR0123456789ABCDEE/TITLE", "Gone Oldplayer, Cubs 2026\0");
+    r.put("fbx/game/logs/pitching.log", "music: Nobody (rtts) walks up: song My Tune.mp3, from 1.0 s\nQuux is up, then Oldplayer\n");
+    let files = |r: &Rig| -> Vec<String> { r.act("report/make", json!({})).unwrap()["files"].as_array().unwrap().iter().map(|f| f["name"].as_str().unwrap().to_string()).collect() };
+    assert!(!files(&r).iter().any(|f| f.contains("before")), "no game before: nothing about it");
+    r.put("fbx/game/logs/pitching.previous.log", "45.0 s of x\nmusic: 45.0 s of My Tune.mp3 for Quux are ready (+1 dB)\n");
+    r.put("fbx/game/logs/stderr.previous.log", "Zebulon Quux\nNobody swings, NOBODY out\n");
+    r.put("fbx/game/logs/anyps5.previous.log", &format!("Loading C:\\Users\\{user}\\Music\\My Tune.mp3\n"));
+    let names = files(&r);
+    assert_eq!(names.iter().filter(|f| f.contains("before")).count(), 3, "{names:?}");
+    for name in &names {
+        let text = r.act("report/file", json!({"name": name})).unwrap()["text"].as_str().unwrap().to_string();
+        for bad in ["Quux", "Zebulon", "Oldplayer", "Nobody", "My Tune"] { assert!(!text.contains(bad), "{name} has {bad}: {text}"); }
+        if user.len() > 2 && name.starts_with("game-before") { assert!(!text.contains(&user), "{name}: {text}"); }
+    }
+}

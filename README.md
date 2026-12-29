@@ -64,8 +64,6 @@ The mods are all off when you start the manager for the first time. What each pa
   original parts of your game are kept in it.
 - **New version:** press ALL OFF in the old manager and close it, unzip the new one over the old folder and let Windows replace
   the files. Your songs, rosters, sets and settings stay.
-- **Known problem:** in one of our test games, the game crashed before the first pitch, and we don't know why yet. If that happens to you,
-  please use REPORT A PROBLEM.
 - **Something is wrong?** REPORT A PROBLEM in the manager makes a zip with its logs. It leaves out your saves and tries to take out your
   user name and folders; have a look inside before you attach it to an [issue](../../issues). Nothing is uploaded by the program.
 

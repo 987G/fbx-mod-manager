@@ -1004,6 +1004,20 @@ impl Loader {
         self.take_out(name, false)
     }
 
+    /// After ALL OFF: an entry whose library is gone from the game goes too, and so does the list of wishes when every part in it
+    /// is off and no library is there to read it. The player's choice stays in the notes.
+    pub(crate) fn sweep(&mut self) -> Res<()> {
+        for name in self.noted() {
+            if self.mode(&name) == Ok(Mode::Off) { self.parts_off(&name)?; }
+        }
+        let list = self.program().join(talk::WISHES);
+        let off = |line: &str| line.trim().is_empty() || line.trim().ends_with("=0");
+        if !self.dll().exists() && fs::read_to_string(&list).is_ok_and(|text| text.lines().all(off)) {
+            let _ = fs::remove_file(&list);
+        }
+        Ok(())
+    }
+
     /// `undo`: after a failed "on", where the earlier library must come back.
     fn take_out(&mut self, name: &str, undo: bool) -> Res<usize> {
         let Some(note) = self.state.more.libraries.get(name).cloned() else { return Ok(0) };

@@ -151,13 +151,24 @@ impl Loader {
         if let Ok(game) = self.game() {
             folders.push((game.display().to_string(), "[game]"));
         }
-        let cleaner = Cleaner::for_this_pc(&folders);
         let logs = self.program().join("logs");
+        let mut players = crate::careers::players(&[self.saves_folder(), self.home.join("saves")]);
+        // the whole files, not only the pieces that go into the report
+        for log in fs::read_dir(&logs).into_iter().flatten().flatten() {
+            if log.path().extension().is_some_and(|e| e.eq_ignore_ascii_case("log")) {
+                players.extend(Cleaner::told(&String::from_utf8_lossy(&fs::read(log.path()).unwrap_or_default())));
+            }
+        }
+        let cleaner = Cleaner::for_this_pc(&folders).and_players(&players);
         let sources = [
             ("manager.log", "What the manager did", Some(self.home.join(LOG)), 900 * KB, 0),
             ("game.log", "What the game did the last time it ran", Some(logs.join("anyps5.log")), 900 * KB, HEAD),
             ("game-errors.log", "Warnings and errors of that game", Some(logs.join("stderr.log")), 500 * KB, HEAD),
-            ("mods.log", "What the mods inside the game wrote", Some(logs.join("pitching.log")), 300 * KB, 0),
+            ("mods.log", "What the mods inside the game wrote", Some(logs.join("pitching.log")), 900 * KB, HEAD),
+            // a game that crashed and was started once more: its own words are in the files of the game before
+            ("game-before.log", "What the game did the time before", Some(logs.join("anyps5.previous.log")), 500 * KB, HEAD),
+            ("game-before-errors.log", "Warnings and errors of the time before", Some(logs.join("stderr.previous.log")), 300 * KB, HEAD),
+            ("mods-before.log", "What the mods wrote the time before", Some(logs.join("pitching.previous.log")), 900 * KB, HEAD),
             ("mods-status.txt", "Which parts of the mods started", Some(logs.join("simulation.status")), 60 * KB, 0),
             ("start.log", "The last start of the game by FastballX", newest(&fbx.join("logs"), "play-"), 200 * KB, 0),
             ("install.log", "The last installation by FastballX", newest(&fbx.join("logs"), "install-"), 200 * KB, 0),

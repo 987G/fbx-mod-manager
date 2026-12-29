@@ -133,6 +133,25 @@ fn player(label: &str) -> &str {
     label.split(',').next().unwrap_or(label).trim()
 }
 
+/// The players of every career there is, also in the backups of the saves.
+pub(crate) fn players(folders: &[std::path::PathBuf]) -> Vec<String> {
+    fn look(folder: &Path, deep: u8, out: &mut Vec<String>) {
+        for entry in fs::read_dir(folder).into_iter().flatten().flatten().filter(|e| e.file_type().is_ok_and(|t| t.is_dir())) {
+            if entry.file_name().to_str().is_some_and(is_career) {
+                let title = fs::read(entry.path().join("TITLE")).unwrap_or_default();
+                out.push(player(&String::from_utf8_lossy(title.split(|b| *b == 0).next().unwrap_or_default())).to_string());
+            } else if deep > 0 {
+                look(&entry.path(), deep - 1, out);
+            }
+        }
+    }
+    let mut out = Vec::new();
+    for folder in folders { look(folder, 4, &mut out); }
+    out.sort();
+    out.dedup();
+    out
+}
+
 fn is_career(name: &str) -> bool {
     name.strip_prefix("CARR").is_some_and(|id| id.len() == 16 && id.bytes().all(|b| b.is_ascii_digit() || (b'A'..=b'F').contains(&b)))
 }

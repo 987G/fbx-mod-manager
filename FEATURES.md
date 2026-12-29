@@ -1,6 +1,6 @@
 # What's in it
 
-FBX Mod Manager 0.6.3, the first public version, for FastballX 0.1.0 and game update 01.018.000.
+FBX Mod Manager 0.6.4, a public beta, for FastballX 0.1.0 and game update 01.018.000.
 
 ## The manager
 
