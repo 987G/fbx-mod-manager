@@ -1,0 +1,20 @@
+[package]
+name = "fbx-window"
+version = "0.6.3"
+edition = "2024"
+
+[dependencies]
+eframe = { version = "0.38.1", default-features = false, features = ["glow", "default_fonts"] }
+image = { version = "0.25.10", default-features = false, features = ["png", "jpeg"] }
+windows-sys = { version = "0.61", features = ["Win32_Foundation", "Win32_UI_WindowsAndMessaging", "Win32_UI_Controls_Dialogs", "Win32_System_Time", "Win32_UI_HiDpi", "Win32_UI_Shell", "Win32_Graphics_Gdi", "Win32_Graphics_Dwm", "Win32_UI_Controls"] }
+ps5-mods = { path = ".." }
+raw-window-handle = "0.6"
+rodio = { version = "0.23.0", default-features = false, features = ["playback", "mp3"] }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1.0.157"
+
+[features]
+trial = []
+
+[profile.release]
+strip = true

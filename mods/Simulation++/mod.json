@@ -1,0 +1,190 @@
+{
+ "name": "Simulation++",
+ "version": "0.1",
+ "author": "987G",
+ "description": "Beta. Pitchers, computer hitters, fielders and umpires play like real ones, balls fly off the bat like real ones, and in a franchise young players grow by their potential. Every part has its own switch.",
+ "groups": [
+  {
+   "id": "pitching",
+   "name": "Pitching"
+  },
+  {
+   "id": "hitting",
+   "name": "Hitting"
+  },
+  {
+   "id": "franchise",
+   "name": "Franchise"
+  },
+  {
+   "id": "music",
+   "name": "Music"
+  }
+ ],
+ "parts": [
+  {
+   "id": "pitch_speed",
+   "group": "pitching",
+   "name": "Pitch speed",
+   "about": "Pitches reach the plate as fast as real ones. Needs both pitch speed sliders at +5 in the game's settings.",
+   "needs": [],
+   "ready": true
+  },
+  {
+   "id": "pitch_break",
+   "group": "pitching",
+   "name": "Pitch break",
+   "about": "Each pitch moves like that pitcher's real one. Tired pitchers keep their break.",
+   "needs": [],
+   "ready": true
+  },
+  {
+   "id": "pitch_locations",
+   "group": "pitching",
+   "name": "Pitch locations",
+   "about": "Computer pitchers aim where they really aim, and miss by as much.",
+   "needs": [],
+   "ready": true
+  },
+  {
+   "id": "pitch_mix",
+   "group": "pitching",
+   "name": "Pitch mix",
+   "about": "Pitchers have their real pitches and throw each as often as they really do.",
+   "needs": [],
+   "ready": true
+  },
+  {
+   "id": "deliveries",
+   "group": "pitching",
+   "name": "Deliveries",
+   "about": "Pitchers stand at their real spots on the rubber.",
+   "needs": [],
+   "ready": true
+  },
+  {
+   "id": "new_pitches",
+   "group": "pitching",
+   "name": "New pitches",
+   "about": "New, still being tested. Knuckleballs dance like real ones, Devin Williams throws his Airbender, and position players on the mound lob an Eephus.",
+   "needs": [
+    "pitch_mix",
+    "pitch_break"
+   ],
+   "ready": true
+  },
+  {
+   "id": "computer_hitters",
+   "group": "hitting",
+   "name": "Computer hitters",
+   "about": "Computer batters swing at, take and miss each pitch as often as real hitters do. Works best with Ball flight: without it there are no foul tips, so no strikeouts on them.",
+   "needs": [
+    "pitch_locations"
+   ],
+   "ready": true
+  },
+  {
+   "id": "your_swings",
+   "group": "hitting",
+   "name": "Your swings",
+   "about": "Your perfect-perfects and other well-hit balls leave the bat as hard as your hitter's real ones.",
+   "needs": [
+    "ball_flight"
+   ],
+   "ready": false
+  },
+  {
+   "id": "fair_timing",
+   "group": "hitting",
+   "name": "Fair swing timing",
+   "about": "New, still being tested. Your swing counts as pressed 0.04 seconds earlier, to make up for the picture reaching you late. If you swing too early with it, switch it off.",
+   "needs": [],
+   "ready": true
+  },
+  {
+   "id": "ball_flight",
+   "group": "hitting",
+   "name": "Ball flight",
+   "about": "New, still being tested. Hit balls fly, bounce and roll as they do in real life, with spin, wind and each park's real weather. Works best with Fielders. Runners are still the game's own, so hits and runs are not quite right yet.",
+   "needs": [],
+   "ready": true
+  },
+  {
+   "id": "fielding",
+   "group": "hitting",
+   "name": "Fielders",
+   "about": "New, still being tested. Fielders stand where real ones stand, shift for each batter, and outfielders turn, run and pick the ball up as real ones do.",
+   "needs": [
+    "ball_flight"
+   ],
+   "ready": true
+  },
+  {
+   "id": "baserunning",
+   "group": "hitting",
+   "name": "Baserunning",
+   "about": "Runners steal and take bases as often as real runners.",
+   "needs": [
+    "ball_flight"
+   ],
+   "ready": false
+  },
+  {
+   "id": "umpires",
+   "group": "hitting",
+   "name": "Umpires",
+   "about": "Umpires call the strike zone as real ones do, and challenges use the real zone.",
+   "needs": [],
+   "ready": true
+  },
+  {
+   "id": "development",
+   "group": "franchise",
+   "name": "Player development and drafts",
+   "about": "New, still being tested. Young players grow by their potential, and draft classes have about as many stars as real ones. For a new franchise. With the game's own roster the league still gets stronger over the years.",
+   "needs": [],
+   "ready": true
+  },
+  {
+   "id": "skipped_games",
+   "group": "franchise",
+   "name": "Skipped games",
+   "about": "Games you skip are played out pitch by pitch instead of by the game's shortcut.",
+   "needs": [],
+   "ready": false
+  },
+  {
+   "id": "music",
+   "group": "music",
+   "name": "Music+",
+   "about": "New, still being tested. Your own songs when the home club's batters walk up, a new pitcher comes in, somebody hits a home run, and between innings. Pick them on the page MUSIC+. Without a song the game's own music plays.",
+   "needs": [],
+   "ready": true
+  }
+ ],
+ "replaces": {
+  "Pitching++ for PS5": [
+   "pitch_speed",
+   "pitch_break",
+   "pitch_locations",
+   "pitch_mix",
+   "deliveries"
+  ],
+  "Franchise++ for PS5": [
+   "development"
+  ],
+  "Hitting++ for PS5": [
+   "fielding"
+  ]
+ },
+ "known_dlls": [
+  "7ac6e5fca12dc3f3c675f22ce39329e6",
+  "72e56f0bea878e6a2d5fcf5f417fc2d4",
+  "bee48dc915f102c2b992699f6d0061d9",
+  "de33b7183308b6fd773b890f73041c1a",
+  "8350dbd7b2266f1d3a61391e630bd528",
+  "4c6e7dfcc58fdb9d2e2ad2d91c6085b6",
+  "ede4320b4759799f19d24b238790c0e5",
+  "2c6ed0525e8158aba156400a7ff21668"
+ ]
+}

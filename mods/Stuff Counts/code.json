@@ -1,0 +1,153 @@
+{
+ "game": "01.018.000",
+ "exe": "mlb26.exe",
+ "patches": [
+  {
+   "name": "stuff_ovr_1dde98c",
+   "rva": 48048068,
+   "old": "fnv64:fa3315553f5420d5",
+   "new": "8fc23540333333408fc23540",
+   "what": "index 11: 4/4/4 -> 2.84/2.8/2.84"
+  },
+  {
+   "name": "stuff_ovr_1ddea3c",
+   "rva": 48048244,
+   "old": "fnv64:f15182ea2c8c1298",
+   "new": "8fc2353f0000000000000000",
+   "what": "index 15: 1/0/0 -> 0.71/0/0"
+  },
+  {
+   "name": "stuff_ovr_1ddea68",
+   "rva": 48048288,
+   "old": "fnv64:f15182ea2c8c1298",
+   "new": "8fc2353f0000000000000000",
+   "what": "index 16: 1/0/0 -> 0.71/0/0"
+  },
+  {
+   "name": "stuff_ovr_1ddea94",
+   "rva": 48048332,
+   "old": "fnv64:2efd083f43cde955",
+   "new": "8fc2b53f0000000000000000",
+   "what": "index 17: 2/0/0 -> 1.42/0/0"
+  },
+  {
+   "name": "stuff_ovr_1ddeac0",
+   "rva": 48048376,
+   "old": "fnv64:84bbd847c12708ab",
+   "new": "ec51383e0000000000000000",
+   "what": "index 18: 0.25/0/0 -> 0.18/0/0"
+  },
+  {
+   "name": "stuff_ovr_1ddeaec",
+   "rva": 48048420,
+   "old": "fnv64:84bbd847c12708ab",
+   "new": "ec51383e0000000000000000",
+   "what": "index 19: 0.25/0/0 -> 0.18/0/0"
+  },
+  {
+   "name": "stuff_ovr_1ddeb18",
+   "rva": 48048464,
+   "old": "fnv64:84bbd847c12708ab",
+   "new": "ec51383e0000000000000000",
+   "what": "index 20: 0.25/0/0 -> 0.18/0/0"
+  },
+  {
+   "name": "stuff_ovr_1ddeb44",
+   "rva": 48048508,
+   "old": "fnv64:84bbd847c12708ab",
+   "new": "ec51383e0000000000000000",
+   "what": "index 21: 0.25/0/0 -> 0.18/0/0"
+  },
+  {
+   "name": "stuff_ovr_1ddebc8",
+   "rva": 48048640,
+   "old": "fnv64:bcbec1b955ac9ec2",
+   "new": "8fc2b540333333408fc23540",
+   "what": "index 24: 8/4/4 -> 5.68/2.8/2.84"
+  },
+  {
+   "name": "stuff_ovr_1ddebf4",
+   "rva": 48048684,
+   "old": "fnv64:619de20d8210e9f5",
+   "new": "33336340cdcc9c40295c9f40",
+   "what": "index 25: 5/7/7 -> 3.55/4.9/4.98"
+  },
+  {
+   "name": "stuff_ovr_1ddec20",
+   "rva": 48048728,
+   "old": "fnv64:cd76ed7927ec6de2",
+   "new": "85ebf9405c8f0641e17a0841",
+   "what": "index 26: 11/12/12 -> 7.81/8.41/8.53"
+  },
+  {
+   "name": "stuff_ovr_1ddec4c",
+   "rva": 48048772,
+   "old": "fnv64:cd76ed7927ec6de2",
+   "new": "85ebf9405c8f0641e17a0841",
+   "what": "index 27: 11/12/12 -> 7.81/8.41/8.53"
+  },
+  {
+   "name": "stuff_ovr_1ddec78",
+   "rva": 48048816,
+   "old": "fnv64:572a91a5845e4a52",
+   "new": "3333e34052b8f640713dfa40",
+   "what": "index 28: 10/11/11 -> 7.1/7.71/7.82"
+  },
+  {
+   "name": "stuff_ovr_1ddeca4",
+   "rva": 48048860,
+   "old": "fnv64:5116d98cfba37f32",
+   "new": "ec5108418fc211410ad71341",
+   "what": "index 29: 12/13/13 -> 8.52/9.11/9.24"
+  },
+  {
+   "name": "stuff_ovr_1ddecd0",
+   "rva": 48048904,
+   "old": "fnv64:5116d98cfba37f32",
+   "new": "ec5108418fc211410ad71341",
+   "what": "index 30: 12/13/13 -> 8.52/9.11/9.24"
+  },
+  {
+   "name": "stuff_ovr_1ddecfc",
+   "rva": 48048948,
+   "old": "fnv64:7220a1c85d453952",
+   "new": "33336341f62860411f856341",
+   "what": "index 31: 20/20/20 -> 14.2/14.01/14.22"
+  },
+  {
+   "name": "stuff_ovr_1ddef38",
+   "rva": 48049520,
+   "old": "fnv64:5467b0da1d106495",
+   "new": "14ae17408fc2154014ae1740",
+   "what": "index 44: 0/0/0 -> 2.37/2.34/2.37"
+  },
+  {
+   "name": "stuff_ovr_1ddef64",
+   "rva": 48049564,
+   "old": "fnv64:5467b0da1d106495",
+   "new": "14ae17408fc2154014ae1740",
+   "what": "index 45: 0/0/0 -> 2.37/2.34/2.37"
+  },
+  {
+   "name": "stuff_ovr_1ddef90",
+   "rva": 48049608,
+   "old": "fnv64:5467b0da1d106495",
+   "new": "14ae17408fc2154014ae1740",
+   "what": "index 46: 0/0/0 -> 2.37/2.34/2.37"
+  },
+  {
+   "name": "stuff_ovr_1ddf174",
+   "rva": 48050092,
+   "old": "fnv64:b9c56428f8823555",
+   "new": "713d2e41713d4241b81e4541",
+   "what": "index 57: 2/4/4 -> 10.89/12.14/12.32"
+  },
+  {
+   "name": "stuff_ovr_1ddf1a0",
+   "rva": 48050136,
+   "old": "fnv64:5467b0da1d106495",
+   "new": "3333e340ec51e0401f85e340",
+   "what": "index 58: 0/0/0 -> 7.1/7.01/7.11"
+  }
+ ]
+}

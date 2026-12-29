@@ -1,0 +1,13 @@
+{
+ "game": "01.018.000",
+ "exe": "mlb26.exe",
+ "patches": [
+  {
+   "name": "leash",
+   "rva": 33357684,
+   "old": "4183fc07",
+   "new": "4183fc09",
+   "what": "the reward for pitching well counts up to the 9th inning"
+  }
+ ]
+}

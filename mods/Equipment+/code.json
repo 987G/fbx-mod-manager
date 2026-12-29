@@ -1,0 +1,41 @@
+{
+ "game": "01.018.000",
+ "exe": "mlb26.exe",
+ "patches": [
+  {
+   "name": "pitcher_sleeve",
+   "rva": 31907397,
+   "old": "440f44f2",
+   "new": "0f1f4000",
+   "what": "the worn sleeve for the pitcher too"
+  },
+  {
+   "name": "guard_mask_1",
+   "rva": 31912242,
+   "old": "b945000000",
+   "new": "b95f000000",
+   "what": "wrist guards also for pitcher, batter, runner"
+  },
+  {
+   "name": "guard_mask_2",
+   "rva": 31912361,
+   "old": "b845000000",
+   "new": "b85f000000",
+   "what": "the same at the second check"
+  },
+  {
+   "name": "guard_code",
+   "rva": 66430256,
+   "old": "000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000",
+   "new": "488b43108b4008a900c00700741ec1e81a83e003ffc0a8017407c683eb08000000a8027407c683ec08000000c3",
+   "what": "a runner: only the wrist under the sliding mitt goes bare"
+  },
+  {
+   "name": "guard_call",
+   "rva": 31912323,
+   "old": "66c783eb0800000000",
+   "new": "e8a8b30e020f1f4000",
+   "what": "into guard_code"
+  }
+ ]
+}

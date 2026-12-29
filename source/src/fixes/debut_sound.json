@@ -1,0 +1,13 @@
+{
+ "game": "01.018.000",
+ "exe": "mlb26.exe",
+ "patches": [
+  {
+   "name": "debut_sound",
+   "rva": 5836041,
+   "old": "7519",
+   "new": "9090",
+   "what": "the big moment sound ends with the music"
+  }
+ ]
+}
