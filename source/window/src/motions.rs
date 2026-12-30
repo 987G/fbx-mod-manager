@@ -13,7 +13,7 @@ use crate::settings::choose_files;
 use crate::{App, Tone, text};
 
 #[derive(Default)]
-pub struct Motions { run: Option<Run>, problem: String }
+pub struct Motions { run: Option<Run>, problem: String, offered: bool }
 struct Run { step: String, done: f32, asked: Instant, waiting: bool }
 
 /// What the core says to one of the requests "motions…"; None: this core has none of it, and nothing is shown.
@@ -30,12 +30,36 @@ fn gigabytes(bytes: u64) -> String {
     if bytes >= 1_000_000_000 { format!("{:.1} GB", bytes as f64 / 1e9) } else { format!("{} MB", (bytes + 500_000) / 1_000_000) }
 }
 
+/// Written once the motions were offered.
+const OFFERED: &str = "motions-offered.json";
+
 impl App {
     pub fn choose_motions(&mut self) {
         self.back.beside(|_| choose_files("The pitching motions (fbxmotions)\0*.fbxmotions\0", "Choose the file with the pitching motions"), |app, files| if let Some(path) = files.into_iter().next() { app.add_motions(path); });
     }
 
     pub fn mot_idle(&self) -> bool { self.mot.run.is_none() }
+
+    /// Simulation++ is on without the real motions: offered once, ever. After that the card alone speaks of them.
+    pub fn offer_motions(&mut self) {
+        if self.mot.offered || !self.may_offer() { return }
+        self.mot.offered = true;
+        // what a start still has to say stands in the queue before this, and one thing after it
+        self.back.call("running", json!({}), Box::new(|app, _| app.back.call("running", json!({}), Box::new(|app, _| {
+            if !app.may_offer() { app.mot.offered = false; return } // the next look tries again
+            app.ask("Get the real pitching motions too?", "About 720 big league pitchers then move the way they do in real life. It is a download of 120 MB, needs about 2 GB of free space and takes a minute or two.\n\nFranchises and careers you save with them need Simulation++ on. Without it, those pitchers throw with a standard windup.", "DOWNLOAD THEM", |app, yes| {
+                let _ = std::fs::write(app.back.home.join(OFFERED), json!({"yes": yes}).to_string());
+                if yes { app.get_motions(); }
+            });
+            if let Some(ask) = &mut app.ask { ask.no = "NOT NOW".into(); }
+        }))));
+    }
+    /// Not while anything else is being said: the line after an update stays until the player changes something.
+    fn may_offer(&self) -> bool {
+        let part = |m: &Value| m["parts"].as_array().is_some_and(|all| all.iter().any(|p| p["id"] == "deliveries" && p["on"] == true));
+        self.loaded && self.free() && self.sheet.is_none() && !self.running() && self.mot_idle() && self.upd.news.is_none() && !self.back.home.join(OFFERED).exists()
+            && self.mods().iter().any(|m| m["motions"]["state"] == "none" && text(m, "mode") == "on" && part(m))
+    }
 
     /// Downloads the newest file and builds it.
     fn get_motions(&mut self) { self.build_motions("motions/get", json!({})); }

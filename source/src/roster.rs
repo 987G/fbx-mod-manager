@@ -339,7 +339,9 @@ impl Loader {
             let all = COPIES.iter().flat_map(|c| ["PLAYERS", "ROSTERS"].map(|f| format!("{STATS}{f}{c}.BIN")));
             return all.map(|rel| self.own_file(&rel).map(|path| (rel, path))).collect();
         }
-        let files = self.files(&self.roster_form(id)).ok()?;
+        let form = self.roster_form(id);
+        self.make_missing(&form).ok()?; // made from the game's own files, the first time it is looked at
+        let files = self.files(&form).ok()?;
         let whole = COPIES.iter().all(|c| ["PLAYERS", "ROSTERS"].iter().all(|f| files.contains_key(&format!("{STATS}{f}{c}.BIN"))));
         whole.then_some(files)
     }
@@ -363,6 +365,8 @@ impl Loader {
     fn roster_name(&self, id: &str) -> (String, String) {
         match self.info(id) {
             _ if id == GAME => (GAME_NAME.into(), "1".into()),
+            // ours comes with the manager and has no number of its own for the player
+            Ok(info) if info.makes.is_some() => (info.name, info.version),
             Ok(info) => (format!("{} {}", info.name, info.version), info.version),
             Err(_) => (id.into(), "1".into()),
         }

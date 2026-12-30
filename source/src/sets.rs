@@ -153,6 +153,8 @@ impl Loader {
         let left = self.mods()?.into_iter().filter(|name| !now.mods.contains_key(name) && !inside.contains(name)).collect();
         let to = Set { mods: now.mods.keys().map(|name| (name.clone(), false)).collect(), fixes: Some(false), ..Set::default() }; // the game as it was made
         let count = self.reach(&to)?;
+        // a roster that a version without the choice left behind: its mod is off, so nothing above took it out
+        if let Some((name, _)) = self.roster_owner()? && !self.rosters_on(&name)?.is_empty() { self.put_roster(&name, None)?; }
         self.sweep()?;
         if self.orphan() { self.clear_orphan()?; }
         if let Some(how) = self.lost_files() { return Err(format!("Everything else is off. {how}")) }

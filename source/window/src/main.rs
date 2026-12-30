@@ -186,6 +186,7 @@ impl App {
         self.move_in();
         self.retire();
         self.renew();
+        self.offer_motions();
     }
 
     /// While the game runs only that is asked, so its files are not read beside it; after it, everything is looked at again.

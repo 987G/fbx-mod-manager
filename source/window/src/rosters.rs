@@ -210,6 +210,7 @@ impl App {
                 if added && button(ui, &self.runs, "ros-remove", "REMOVE IT", Kind::Ghost, true, free).on_hover_text("Sends the roster you start from to the Recycle Bin.").clicked() { act = 3; }
             });
             ui.add_space(6.0);
+            if !added { hint(ui, "Have you downloaded a roster? Press ADD A ROSTER and choose its zip. It has to be made for this update of the game.", white(0.76)); ui.add_space(6.0); }
             match act {
                 1 | 2 => self.choose_roster_files(act == 2),
                 3 => if let Some(id) = base.as_str().map(String::from) {

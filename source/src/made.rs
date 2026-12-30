@@ -9,7 +9,7 @@ use std::path::{Path, PathBuf};
 use serde::{Deserialize, Serialize};
 
 use crate::motions::{self, Quiet, step};
-use crate::{Loader, Res, at, equipment, read_json, sum, write_text};
+use crate::{Loader, Res, at, equipment, pack, read_json, sum, write_text};
 
 const LIST: &str = "made.json";
 
@@ -23,7 +23,10 @@ struct Maker {
     room: u64,
     reads: u64,
     what: &'static str,
-    make: fn(&Path, &Path, &mut dyn FnMut(u64)) -> Res<Vec<equipment::Made>>,
+    /// The file in the mod's folder it is made with, if any: another one, and the files are made anew.
+    data: Option<&'static str>,
+    /// The mod's folder, where the files go, and how much is read.
+    make: fn(&Loader, &Path, &Path, &mut dyn FnMut(u64)) -> Res<Vec<equipment::Made>>,
 }
 
 const EQUIPMENT: Maker = Maker {
@@ -33,12 +36,30 @@ const EQUIPMENT: Maker = Maker {
     room: equipment::ROOM,
     reads: 1_328_085_392,
     what: "Making the equipment from your game's own files",
-    make: |game, folder, told| equipment::build(game, folder, true, told),
+    data: None,
+    make: |loader, _, folder, told| equipment::build(&loader.game()?, folder, true, told),
+};
+
+const ROSTER_FILES: [&str; 9] = ["FRONTEND/STATS/PLAYERS.BIN", "FRONTEND/STATS/PLAYERS_INJ.BIN", "FRONTEND/STATS/PLAYERS_LIVE.BIN",
+    "FRONTEND/STATS/ROSTERS.BIN", "FRONTEND/STATS/ROSTERS_INJ.BIN", "FRONTEND/STATS/ROSTERS_LIVE.BIN",
+    "FRONTEND/STATS/STATS.BIN", "FRONTEND/STATS/STATS_INJ.BIN", "FRONTEND/STATS/STATS_LIVE.BIN"];
+const ROSTER: Maker = Maker {
+    kind: "roster",
+    version: 1,
+    files: &ROSTER_FILES,
+    room: 35_000_000,
+    reads: 1,
+    what: "Making the roster from your game's own files",
+    data: Some(pack::FILE),
+    make: |loader, from, folder, _| pack::make(loader, from, folder, &ROSTER_FILES),
 };
 
 #[derive(Deserialize, Serialize)]
 struct List {
     version: u32,
+    /// The md5 of what it was made with.
+    #[serde(default)]
+    data: String,
     /// Path in the game folder -> size and md5.
     files: BTreeMap<String, (u64, String)>,
 }
@@ -46,7 +67,7 @@ struct List {
 fn maker(kind: &str) -> Res<&'static Maker> {
     #[cfg(test)]
     if kind == tests::TRY.kind { return Ok(&tests::TRY) }
-    if kind == EQUIPMENT.kind { Ok(&EQUIPMENT) } else { Err("This mod needs a newer FBX Mod Manager.".into()) }
+    if let Some(maker) = [&EQUIPMENT, &ROSTER].into_iter().find(|m| m.kind == kind) { Ok(maker) } else { Err("This mod needs a newer FBX Mod Manager.".into()) }
 }
 
 /// The part of a path that says which drive it is on.
@@ -87,12 +108,27 @@ impl Loader {
         self.made_list(maker(kind).ok()?)?.files.remove(rel).map(|(_, md5)| md5)
     }
 
-    /// Makes the files of such a mod when they are not there, or not whole. The caller holds the game closed.
-    pub(crate) fn make(&mut self, name: &str) -> Res<()> {
+    fn made_with(&self, maker: &Maker, name: &str) -> Res<String> {
+        maker.data.map_or(Ok(String::new()), |file| sum(&self.home.join("mods").join(name).join(file)))
+    }
+
+    /// Makes them when they are not there at all, or made with something else.
+    pub(crate) fn make_missing(&self, name: &str) -> Res<()> {
+        let Some(kind) = self.info(name)?.makes else { return Ok(()) };
+        let maker = maker(&kind)?;
+        let with = self.made_with(maker, name)?;
+        // while it is in the game, what is there belongs to it
+        if self.made_list(maker).is_some_and(|list| list.data == with || self.mode(name) == Ok(crate::Mode::On)) { return Ok(()) }
+        self.make(name)
+    }
+
+    /// Makes the files of such a mod when they are not there, or not whole. Nothing in the game is changed.
+    pub(crate) fn make(&self, name: &str) -> Res<()> {
         let Some(kind) = self.info(name)?.makes else { return Ok(()) };
         let maker = maker(&kind)?;
         let (game, folder) = (self.game()?, self.made_folder(&kind));
-        if let Some(list) = self.made_list(maker) {
+        let data = self.made_with(maker, name)?;
+        if let Some(list) = self.made_list(maker).filter(|list| list.data == data) {
             // a file that is not what it was is noticed here, and not only when it is in the game's place
             if list.files.iter().all(|(rel, (_, md5))| sum(&folder.join(rel)).as_ref() == Ok(md5)) { return Ok(()) }
         }
@@ -110,10 +146,10 @@ impl Loader {
         step(maker.what, 0.0);
         let mut done = 0u64;
         #[allow(clippy::cast_precision_loss)]
-        let made = (maker.make)(&game, &new, &mut |n| { done += n; step(maker.what, (done as f64 / maker.reads.max(1) as f64).min(1.0)); });
+        let made = (maker.make)(self, &self.home.join("mods").join(name), &new, &mut |n| { done += n; step(maker.what, (done as f64 / maker.reads.max(1) as f64).min(1.0)); });
         let kept = made.and_then(|files| {
             let files = files.into_iter().map(|m| (m.path.to_string(), (m.size, m.md5))).collect();
-            write_text(&new.join(LIST), &serde_json::to_string_pretty(&List { version: maker.version, files }).map_err(|e| e.to_string())?)?;
+            write_text(&new.join(LIST), &serde_json::to_string_pretty(&List { version: maker.version, data, files }).map_err(|e| e.to_string())?)?;
             at(fs::rename(&new, &folder), "write", &folder)
         });
         kept.inspect_err(|_| drop(fs::remove_dir_all(&new)))
@@ -141,7 +177,8 @@ mod tests {
     const SMALL: &str = "FRONTEND/RTTS/INVENTORYDATA.XML";
     const BIG: &str = "PS5/LIVECONTENT/LIVE.TEX";
     const NAME: &str = "Made Gear";
-    pub const TRY: Maker = Maker { kind: "try", version: 3, files: &[SMALL, BIG], room: 1000, reads: 8, what: "Making", make: |game, folder, told| {
+    pub const TRY: Maker = Maker { kind: "try", version: 3, files: &[SMALL, BIG], room: 1000, reads: 8, what: "Making", data: None, make: |loader, _, folder, told| {
+        let game = loader.game()?;
         let mut out = Vec::new();
         for (rel, more) in [(SMALL, "<new/>"), (BIG, "ours")] {
             let old = fs::read_to_string(game.join(rel)).map_err(|e| e.to_string())?;
@@ -246,5 +283,68 @@ mod tests {
         assert_eq!(r.loader().files(NAME).unwrap().into_keys().collect::<Vec<_>>(), [equipment::INVENTORY, equipment::OWNED, equipment::PICTURES]);
         assert!(r.loader().install(NAME).unwrap_err().contains("Nothing was changed"));
         assert!(r.off() && !r.0.join("home/made/equipment").exists());
+    }
+
+    /// A pack as make.py writes it: every file gets "!" for its last letter; the copies come from the plain one.
+    fn pack(r: &Rig, letter: u8) {
+        let (mut head, mut ops) = (Vec::new(), Vec::new());
+        for (from, to) in [("PLAYERS", vec!["PLAYERS", "PLAYERS_INJ", "PLAYERS_LIVE"]), ("ROSTERS", vec!["ROSTERS", "ROSTERS_INJ", "ROSTERS_LIVE"]), ("STATS", vec!["STATS", "STATS_LIVE"]), ("STATS_INJ", vec!["STATS_INJ"])] {
+            let path = |name: &str| format!("FRONTEND/STATS/{name}.BIN");
+            let own = format!("own {from:<12}");
+            let mut new = own.clone().into_bytes();
+            *new.last_mut().unwrap() = letter;
+            let step = [u8::try_from(own.len() - 1).unwrap(), 2, letter];
+            head.push(json!({"from": path(from), "md5": crate::data::md5(own.as_bytes()), "size": own.len(), "to": to.into_iter().map(path).collect::<Vec<_>>(), "result": crate::data::md5(&new), "ops": step.len()}));
+            ops.extend(step);
+        }
+        let head = json!({"results": head}).to_string().into_bytes();
+        let raw = [&u32::try_from(head.len()).unwrap().to_le_bytes()[..], &head, &ops].concat();
+        let all = [b"FBXROST1", &u32::try_from(raw.len()).unwrap().to_le_bytes()[..], &miniz_oxide::deflate::compress_to_vec_zlib(&raw, 6)].concat();
+        fs::write(r.0.join(format!("home/mods/{NAME}/{}", pack::FILE)), all).unwrap();
+    }
+
+    #[test]
+    fn a_roster_from_its_pack() {
+        let r = Rig::new("pack");
+        r.doc("roster");
+        let name = |rel: &str| rel.rsplit_once('/').unwrap().1.strip_suffix(".BIN").unwrap().to_string();
+        for rel in ROSTER_FILES { r.put(&format!("game/{rel}"), &format!("own {:<12}", name(rel))); }
+        let all = || ROSTER_FILES.map(|rel| r.get(&format!("game/{rel}")));
+        let own = all();
+        pack(&r, b'!');
+        // looked at before it was ever on: made, and the game stays as it is
+        r.loader().make_missing(NAME).unwrap();
+        assert!(r.0.join("home/made/roster/made.json").exists() && all() == own);
+        r.loader().install(NAME).unwrap();
+        let on = all();
+        assert!(on.iter().all(|text| text.ends_with('!')) && on[1] == on[0] && on[5] == on[3] && on[8] == on[6] && on[7] != on[6]);
+        assert_eq!((r.loader().mode(NAME), r.loader().install(NAME)), (Ok(Mode::On), Ok(0)));
+        // a new pack while the old one is in the game: what is there still belongs to it, and it goes out whole
+        pack(&r, b'?');
+        r.loader().make_missing(NAME).unwrap();
+        assert_eq!(r.loader().mode(NAME), Ok(Mode::On));
+        r.loader().uninstall(NAME).unwrap();
+        assert_eq!(all(), own);
+        r.loader().install(NAME).unwrap();
+        assert!(all().iter().all(|text| text.ends_with('?')));
+        // the made files are gone: made again from the kept originals
+        fs::remove_dir_all(r.0.join("home/made")).unwrap();
+        r.loader().make_missing(NAME).unwrap();
+        assert!(r.0.join("home/made/roster/made.json").exists());
+        r.loader().all_off().unwrap();
+        assert_eq!(all(), own);
+    }
+
+    #[test]
+    fn a_roster_for_another_version_of_the_game() {
+        let r = Rig::new("pack-other");
+        r.doc("roster");
+        for rel in ROSTER_FILES { r.put(&format!("game/{rel}"), "something else"); }
+        pack(&r, b'!');
+        assert!(r.loader().install(NAME).unwrap_err().contains("version 01.018.000"));
+        assert!(ROSTER_FILES.iter().all(|rel| r.get(&format!("game/{rel}")) == "something else") && !r.0.join("home/made/roster").exists());
+        fs::write(r.0.join(format!("home/mods/{NAME}/{}", pack::FILE)), b"FBXROST1 and nonsense").unwrap();
+        assert!(r.loader().install(NAME).unwrap_err().contains("is damaged"));
+        assert!(!r.0.join("home/made/roster").exists() && !r.0.join("home/made/roster.new").exists());
     }
 }

@@ -59,8 +59,9 @@ The mods are all off when you start the manager for the first time. What each pa
 - **Your saves:** the manager can make backups of them and put one back (SETTINGS). Make one before you try things out.
 - **After FastballX repairs or updates the game**, switch your mods on again: the ones that change the game's program are off after it. If a mod doesn't fit a new version of
   FastballX, it changes nothing and says so.
-- **Rosters:** no finished rosters come with it. ADD A ROSTER takes one you have as files, also from the Switch version; a roster you saved
-  inside the game can't be added. A franchise or career you already started keeps its own roster unless you change it.
+- **Rosters:** Simulation++ brings one, Real Rosters 2027. Built on Uzi's rosters, with new ratings, contracts and lineups. Big leaguers' ratings built with MLB Statcast data. Choose it at the top of its card; the game's own is the default. ADD A ROSTER on the page ROSTERS takes one you have
+  downloaded, also from the Switch version; a roster you saved inside the game can't be added. A franchise or career you already started keeps its own roster unless you change it.
+- **Pitches in old saves:** the first time you load a franchise or career with this version, some pitches change to the type the pitcher really throws (a sinker may become a two-seamer). Once you save, that stays, even with Pitch mix off, so copy your save first if you want to keep it as it was.
 - **Real pitching motions:** a download of 120 MB, started with DOWNLOAD THEM on the card of Simulation++. They replace three of the game's animation files; ALL OFF puts your own files back.
   Franchises and careers you save with the real motions remember them. With Simulation++ off or removed, those pitchers, and that can be most of the league, throw with a standard windup until you switch it on again.
   In the game's player editor, those pitchers have their own delivery, marked (Pitching++).
@@ -70,7 +71,8 @@ The mods are all off when you start the manager for the first time. What each pa
 - **Going back:** press ALL OFF, which switches the game fixes off too, then delete the manager's folder. Don't delete the folder while a mod is on: the
   original parts of your game are kept in it.
 - **New version:** from 0.6.8 on, the manager looks on this page for a new version when it starts and gets it ready. Press **UPDATE** beside PLAY
-  and your mods stay switched as they were. SETTINGS has a button to go back to the version before. Nothing about you or your game is sent, and SETTINGS has a switch for it.
+  and your mods stay switched as they were. SETTINGS has a button to go back to the version before. Before you put an older version in
+  by hand, press ALL OFF: it may not know the newer mods. Nothing about you or your game is sent, and SETTINGS has a switch for it.
   From an older version: close it, unzip the new one into a folder of its own and start it. It offers to move your mods, songs, rosters and settings over.
 - **The new version doesn't start?** The one before it lies in the folder `version before`: copy its `FBX Mod Manager.exe` over the new one. Or unzip
   the newest version into a folder of its own and start it: it offers to take everything over. If `FBX Mod Manager.exe` is missing after a

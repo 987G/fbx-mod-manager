@@ -1596,10 +1596,13 @@ fn a_part_that_waits_for_the_player() {
 
 /// Rosters inside the mod: "r" with another form for part d, "u", and one that is not here.
 fn with_rosters(r: &Rig) {
+    with_rosters_again(r);
+    for (name, text) in [("ros", "rosta"), ("ros-d", "rostd"), ("uzi", "rostu")] { r.add(name, &[("A/X.BIN", text)]); }
+}
+fn with_rosters_again(r: &Rig) {
     let mut json = sim_json();
     json["rosters"] = serde_json::json!([{"id": "r", "name": "R", "mod": "ros", "with": {"d": "ros-d"}}, {"id": "u", "name": "U", "mod": "uzi"}, {"id": "gone", "name": "G", "mod": "gone"}]);
     r.sim_with(&json);
-    for (name, text) in [("ros", "rosta"), ("ros-d", "rostd"), ("uzi", "rostu")] { r.add(name, &[("A/X.BIN", text)]); }
 }
 
 #[test]
@@ -1638,6 +1641,53 @@ fn a_roster_goes_in_and_out_with_its_mod() {
     assert_eq!(fs::read(r.file("X")).unwrap(), own);
     r.loader().install(SIM).unwrap();
     assert_eq!(now(), "rosta", "part d is still off");
+}
+
+#[test]
+fn a_roster_that_waits_until_it_is_picked() {
+    let r = Rig::sim("rosters-ask");
+    let own = fs::read(r.file("X")).unwrap();
+    // the mod was on before it had a roster at all: an update of it leaves the game's own
+    r.sim_with(&sim_json());
+    r.loader().install(SIM).unwrap();
+    let mut json = sim_json();
+    json["rosters"] = serde_json::json!([{"id": "real", "name": "Real", "mod": "ros", "ask": true}]);
+    r.sim_with(&json);
+    r.add("ros", &[("A/X.BIN", "rosta")]);
+    let picked = || r.loader().roster_choice(SIM).unwrap().unwrap().picked;
+    assert_eq!(picked(), "own");
+    for _ in 0..2 {
+        r.loader().uninstall(SIM).unwrap();
+        r.loader().install(SIM).unwrap();
+        assert_eq!((fs::read(r.file("X")).unwrap(), picked().as_str()), (own.clone(), "own"));
+    }
+    r.loader().all_on().unwrap();
+    assert_eq!(fs::read(r.file("X")).unwrap(), own, "ALL ON does not pick it either");
+    r.loader().choose_roster("real").unwrap();
+    assert_eq!((fs::read(r.file("X")).unwrap(), picked().as_str()), (b"rosta".to_vec(), "real"));
+    r.loader().all_off().unwrap();
+    assert_eq!(fs::read(r.file("X")).unwrap(), own);
+    r.loader().install(SIM).unwrap();
+    assert_eq!(fs::read(r.file("X")).unwrap(), b"rosta", "what was picked comes back");
+}
+
+#[test]
+fn a_roster_that_an_older_version_left_behind() {
+    let r = Rig::sim("rosters-left");
+    let own = fs::read(r.file("X")).unwrap();
+    with_rosters(&r);
+    r.loader().install(SIM).unwrap();
+    assert_ne!(fs::read(r.file("X")).unwrap(), own);
+    // back to a version that has no rosters: it does not know the file is one
+    let away = r.0.join("away");
+    fs::rename(r.0.join("home/mods/ros-d"), &away).unwrap();
+    r.sim_with(&sim_json());
+    r.loader().all_off().unwrap();
+    // and on to the new one again
+    fs::rename(&away, r.0.join("home/mods/ros-d")).unwrap();
+    with_rosters_again(&r);
+    r.loader().all_off().unwrap();
+    assert_eq!(fs::read(r.file("X")).unwrap(), own);
 }
 
 #[test]

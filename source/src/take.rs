@@ -31,9 +31,11 @@ fn link(from: &Path, to: &Path) -> Res<()> {
 
 /// What puts whole files into the game, the first of its files, all of them, and that first one as each public version makes it.
 type Whole<'a> = (&'a str, &'a [&'a str], &'a [&'a str]);
-const WHOLE: [Whole; 2] = [
+const WHOLE: [Whole; 3] = [
     ("The real pitching motions", &["PS4/ANIMATION/PITCHERSTREAM.BBS", "PS4/ANIMATION/MLBPITCHINGCORE.XBN", "FRONTEND/CREATEPLAYER/CREATEPLAYERANIMDEFNS.XML"], &["e1eb505f803f8fa3d79a271fb82e7e00"]),
     ("RTTS Equipment Unlocked", &["FRONTEND/RTTS/INVENTORYDATA.XML", "FRONTEND/RTTS/INVQUANTITYDATA.XML", "PS5/LIVECONTENT/LIVE.TEX"], &["7ad0027b92b76e0c6d6cb4214ba757c3"]),
+    ("Real Rosters 2027", &["FRONTEND/STATS/ROSTERS.BIN", "FRONTEND/STATS/ROSTERS_INJ.BIN", "FRONTEND/STATS/ROSTERS_LIVE.BIN", "FRONTEND/STATS/PLAYERS.BIN", "FRONTEND/STATS/PLAYERS_INJ.BIN",
+        "FRONTEND/STATS/PLAYERS_LIVE.BIN", "FRONTEND/STATS/STATS.BIN", "FRONTEND/STATS/STATS_INJ.BIN", "FRONTEND/STATS/STATS_LIVE.BIN"], &["3afe8c23e82364ce7e1769bcb6475d6b"]),
 ];
 
 impl Loader {

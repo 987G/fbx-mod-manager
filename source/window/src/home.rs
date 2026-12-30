@@ -384,7 +384,9 @@ impl App {
         let go = 160.0f32;
         let beside = full - flag_wide - go - 24.0;
         let version = ty(Cut::Bold, 14.0, dim());
-        let version_wide = lay(ui, text(m, "version"), version, f32::INFINITY, None).size().x + 18.0;
+        // beside the manager's own number a second one of ours only confuses; a problem report still has it
+        let numbered = !has_parts(m);
+        let version_wide = if numbered { lay(ui, text(m, "version"), version, f32::INFINITY, None).size().x + 18.0 } else { 0.0 };
         let below = beside < 170.0;
         let name_wide = if below { full } else { beside };
         let name = lay(ui, &text(m, "name").to_uppercase(), ty(Cut::Head, size, TEXT).italic().line(1.0), name_wide - version_wide - 12.0, None);
@@ -395,8 +397,10 @@ impl App {
         let last_mid = mid + name.size().y / 2.0 - size / 2.0;
         paint(ui.painter(), pos2(rect.left(), mid - name.size().y / 2.0 + size * 0.055), name);
         let pin = Rect::from_min_size(pos2(rect.left() + last + 14.0, last_mid - 10.5), vec2(version_wide, 21.0));
-        ui.painter().rect_stroke(pin, 10.5, Stroke::new(1.5, white(0.28)), StrokeKind::Inside);
-        middle(ui, pin, text(m, "version"), version);
+        if numbered {
+            ui.painter().rect_stroke(pin, 10.5, Stroke::new(1.5, white(0.28)), StrokeKind::Inside);
+            middle(ui, pin, text(m, "version"), version);
+        }
         let mid = if below { rect.bottom() - 22.0 } else { mid };
         let left = if below { rect.left() } else { rect.right() - go - 10.0 - flag_wide };
         let badge = Rect::from_min_size(pos2(left, mid - 13.0), vec2(flag_wide, 26.0));
@@ -485,6 +489,10 @@ impl App {
                     if pill(ui, &self.runs, &format!("roster:{}", text(o, "id")), text(o, "name"), true, o["id"] == c["picked"]).clicked() { act = Some((text(o, "id").to_string(), text(o, "name").to_string())); }
                 }
             });
+            if c["options"].as_array().is_some_and(|all| all.iter().any(|o| o["id"] == "real")) {
+                ui.add_space(8.0);
+                words(ui, "Real Rosters 2027 are built on Uzi's rosters, with new ratings, contracts and lineups.", ABOUT.color(white(0.76)));
+            }
         });
         if let Some((id, name)) = act { self.pick_roster(m, id, name); }
     }

@@ -1,6 +1,6 @@
 {
  "name": "Simulation++",
- "version": "0.1.1",
+ "version": "0.1.2",
  "author": "987G",
  "description": "Beta. Pitchers, computer hitters, fielders and umpires play like real ones, balls fly off the bat like real ones, and in a franchise young players grow by their potential. Every part has its own switch.",
  "groups": [
@@ -186,5 +186,13 @@
   "4c6e7dfcc58fdb9d2e2ad2d91c6085b6",
   "ede4320b4759799f19d24b238790c0e5",
   "2c6ed0525e8158aba156400a7ff21668"
+ ],
+ "rosters": [
+  {
+   "id": "real",
+   "name": "Real Rosters 2027",
+   "mod": "Real Rosters 2027",
+   "ask": true
+  }
  ]
 }

@@ -75,7 +75,7 @@ impl App {
     fn change_version(&mut self, new: String, back: bool) {
         self.stop_music();
         self.begin(format!("Changing to version {new} …"));
-        self.back.beside(move |me| me.quiet(|home| { let loader = Loader::new(home)?; if back { loader.update_back() } else { loader.update_swap() } }), |app, got| match got.and_then(|exe| std::process::Command::new(&exe).arg("--again").spawn().map_err(|e| format!("The new version could not be started ({e}). Start the manager again yourself."))) {
+        self.back.beside(move |me| me.quiet(|home| { let mut loader = Loader::new(home)?; if back { loader.update_back() } else { loader.update_swap() } }), |app, got| match got.and_then(|exe| std::process::Command::new(&exe).arg("--again").spawn().map_err(|e| format!("The new version could not be started ({e}). Start the manager again yourself."))) {
             Ok(_) => app.back.ctx().send_viewport_cmd(ViewportCommand::Close),
             Err(e) => app.end(move |_| (e, Tone::Error)),
         });

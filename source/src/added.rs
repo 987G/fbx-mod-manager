@@ -155,7 +155,7 @@ impl Loader {
     pub(crate) fn added_rosters(&self) -> Vec<Roster> {
         let one = |folder: String| -> Option<Roster> {
             let doc: Value = read_json(&self.home.join("mods").join(&folder).join("mod.json")).ok()?;
-            (doc["roster"] == true).then(|| Roster { id: format!("{ADDED}{folder}"), name: doc["name"].as_str().unwrap_or(&folder).into(), folder, with: BTreeMap::new() })
+            (doc["roster"] == true).then(|| Roster { ask: false, id: format!("{ADDED}{folder}"), name: doc["name"].as_str().unwrap_or(&folder).into(), folder, with: BTreeMap::new() })
         };
         self.mods().unwrap_or_default().into_iter().filter_map(one).collect()
     }

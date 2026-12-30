@@ -25,6 +25,9 @@ pub(crate) struct Roster {
     /// Part -> the folder that is taken while this part is on.
     #[serde(default)]
     pub with: BTreeMap<String, String>,
+    /// Never in the game before the player has picked it.
+    #[serde(default)]
+    pub ask: bool,
 }
 
 impl Roster {
@@ -68,7 +71,7 @@ impl Loader {
         // the first time: the player's own changes if they are in the game, else the first roster there is
         if self.there(roster::MOD) && self.mode(roster::MOD) == Ok(Mode::On) { return MINE.into() }
         // one the player added is only taken when it is picked
-        all.iter().find(|r| self.there(&r.folder) && !r.id.starts_with(crate::added::ADDED)).map_or(OWN.into(), |r| r.id.clone())
+        all.iter().find(|r| self.there(&r.folder) && !r.ask && !r.id.starts_with(crate::added::ADDED)).map_or(OWN.into(), |r| r.id.clone())
     }
 
     pub fn roster_choice(&self, name: &str) -> Res<Option<Choice>> {

@@ -16,6 +16,8 @@ const OWNER: &str = "/987G/fbx-mod-manager/";
 const PROGRAM: &str = "FBX Mod Manager.exe";
 /// Where the version before the last update stays.
 const BEFORE: &str = "version before";
+/// The mods that came new with an update.
+const FRESH: &str = "fresh.json";
 /// The one folder in the zip.
 const TOP: &str = "FBX Mod Manager/";
 const LARGEST: u64 = 200 << 20;
@@ -164,7 +166,7 @@ impl Loader {
     }
 
     /// Back to the version before: it is made ready like a new one, and goes in the same way.
-    pub fn update_back(&self) -> Res<PathBuf> {
+    pub fn update_back(&mut self) -> Res<PathBuf> {
         let Some(version) = self.update_before() else { return Err("The version before is no longer here.".into()) };
         drop(self.hold_game_closed()?);
         if self.fastballx_is_open() { return Err("FastballX is open. Close it first.".into()) }
@@ -174,8 +176,21 @@ impl Loader {
         let new = place.join("new");
         at(copy_all(&kept, &new), "copy", &kept)?;
         let _ = fs::remove_file(new.join("version.txt"));
+        let _ = fs::remove_file(new.join(FRESH));
+        for name in read_json::<Vec<String>>(&kept.join(FRESH)).unwrap_or_default() {
+            if !self.mods()?.contains(&name) { continue }
+            if let Some((owner, _)) = self.roster_owner()? && self.rosters_on(&owner)?.contains(&name) { self.put_roster(&owner, None)?; }
+            if self.mode(&name)? != Mode::Off { self.uninstall(&name)?; }
+            let from = self.home.join("mods").join(&name);
+            at(fs::create_dir_all(place.join("gone")), "make", &place)?;
+            at(fs::rename(&from, place.join("gone").join(&name)), "move", &from)?;
+        }
         write_text(&place.join("ready.txt"), &version)?;
-        self.update_swap()
+        self.update_swap().inspect_err(|_| {
+            // still this version: what was taken out for the older one belongs here
+            for entry in fs::read_dir(place.join("gone")).into_iter().flatten().flatten() { let _ = fs::rename(entry.path(), self.home.join("mods").join(entry.file_name())); }
+            let _ = fs::remove_dir_all(&place);
+        })
     }
 
     /// What the update took out stays here as the version before.
@@ -186,6 +201,7 @@ impl Loader {
         if kept.exists() { fs::remove_dir_all(&kept)?; }
         fs::create_dir_all(&kept)?;
         fs::rename(place.join("gone"), kept.join("mods"))?;
+        let _ = fs::rename(place.join(FRESH), kept.join(FRESH));
         fs::rename(&old, kept.join(PROGRAM))?;
         fs::write(kept.join("version.txt"), version)
     }
@@ -215,19 +231,28 @@ impl Loader {
                 let _ = fs::remove_dir_all(gone.join(&name));
                 at(fs::rename(&to, gone.join(&name)), "move", &to)?;
             }
+            else {
+                // noted before it is there: going back takes it out again, because the older version may not know such a mod
+                let mut first: Vec<String> = read_json(&place.join(FRESH)).unwrap_or_default();
+                if !first.contains(&name) { first.push(name.clone()); write_text(&place.join(FRESH), &json!(first).to_string())?; }
+            }
             at(fs::create_dir_all(self.home.join("mods")), "make", &self.home)?;
             at(fs::rename(&from, &to), "write", &to)?;
         }
         for entry in fs::read_dir(&new).into_iter().flatten().flatten().filter(|e| e.path().is_file() && e.file_name() != PROGRAM) {
             let _ = fs::copy(entry.path(), self.home.join(entry.file_name())); // texts
         }
+        // a roster is never in before it is chosen: said once, or the update would seem to change nothing
+        let fresh: Vec<String> = read_json(&place.join(FRESH)).unwrap_or_default();
+        let roster = fresh.iter().filter_map(|name| self.info(name).ok()).find(|info| info.makes.as_deref() == Some("roster"));
+        let news = roster.map_or(String::new(), |info| format!(" New: {}. Choose them at the top of the card of Simulation++, then start a new save.", info.name));
         let known = self.mods()?;
         let to = Set { mods: was.mods.into_iter().filter(|(name, _)| known.contains(name)).collect(), ..was };
         let back = self.go(&to);
         let _ = self.keep_before(&place); // only the way back: the update itself is done
         at(fs::remove_dir_all(&place), "clear", &place).or_else(|_| fs::remove_file(place.join("was.json")).and_then(|()| fs::remove_file(place.join("ready.txt"))).map_err(|e| e.to_string()))?;
         back.map_err(|e| format!("Version {version} is in, but not every mod could be switched on again: {e}"))?;
-        Ok(Some(format!("FBX Mod Manager {version} is in. Your mods are switched as before.")))
+        Ok(Some(format!("FBX Mod Manager {version} is in. Your mods are switched as before.{news}")))
     }
 
     /// Fetches the real pitching motions and builds them, all in one.

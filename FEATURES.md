@@ -1,6 +1,6 @@
 # What's in it
 
-FBX Mod Manager 0.6.9, a public beta, for FastballX 0.1.0 or 0.1.1 and game update 01.018.000.
+FBX Mod Manager 0.6.10, a public beta, for FastballX 0.1.0 or 0.1.1 and game update 01.018.000.
 
 ## The manager
 
@@ -15,7 +15,7 @@ FBX Mod Manager 0.6.9, a public beta, for FastballX 0.1.0 or 0.1.1 and game upda
 - Add mods from a zip, share your own as a zip, and keep sets of mods to switch between.
 - REPORT A PROBLEM makes a zip with the logs for you to send. Nothing is uploaded by itself.
 
-## Simulation++ 0.1.1 Beta
+## Simulation++ 0.1.2 Beta
 
 This is a beta: it is early, and things will change. Each part has its own switch.
 
@@ -75,4 +75,4 @@ The walk-up songs are tested best. A song lasts as long as the game's own music 
 
 ## Not in it
 
-No finished rosters, no game files and no music. Online play and Diamond Dynasty are not part of FastballX either.
+No game files and no music: Real Rosters 2027 are made on your PC from your own game. Online play and Diamond Dynasty are not part of FastballX either.
