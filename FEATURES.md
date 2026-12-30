@@ -1,6 +1,6 @@
 # What's in it
 
-FBX Mod Manager 0.6.10, a public beta, for FastballX 0.1.0 or 0.1.1 and game update 01.018.000.
+FBX Mod Manager 0.6.11, a public beta, for FastballX 0.1.0 or 0.1.1 and game update 01.018.000.
 
 ## The manager
 
@@ -15,7 +15,7 @@ FBX Mod Manager 0.6.10, a public beta, for FastballX 0.1.0 or 0.1.1 and game upd
 - Add mods from a zip, share your own as a zip, and keep sets of mods to switch between.
 - REPORT A PROBLEM makes a zip with the logs for you to send. Nothing is uploaded by itself.
 
-## Simulation++ 0.1.2 Beta
+## Simulation++ 0.1.3 Beta
 
 This is a beta: it is early, and things will change. Each part has its own switch.
 

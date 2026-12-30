@@ -645,3 +645,116 @@ fn a_mod_says_what_it_was_made_for_and_what_to_ask() {
     assert!(r.gear(true, false));
     assert_eq!(r.loader().info(GEAR).unwrap().ask_off.as_deref(), Some("Really?"));
 }
+
+// ---- the second hold on the game's own files
+
+impl Rig {
+    fn hold(&self) -> std::path::PathBuf { self.0.join("game - original files, do not delete (FBX Mod Manager)") }
+    /// Everything is on; then the player deletes the manager's folder and unpacks a new one.
+    fn deleted_folder(name: &str) -> Self {
+        let r = Rig::with_gear(name);
+        r.loader().install(SIM).unwrap();
+        r.add().unwrap();
+        r.loader().install(GEAR).unwrap();
+        assert!(r.gear(true, true));
+        r.unpack_anew();
+        r
+    }
+    fn unpack_anew(&self) {
+        let (home, new) = (self.0.join("home"), self.0.join("home new"));
+        fn copy(from: &std::path::Path, to: &std::path::Path) {
+            fs::create_dir_all(to).unwrap();
+            for e in fs::read_dir(from).unwrap().flatten() { let to = to.join(e.file_name()); if e.path().is_dir() { copy(&e.path(), &to) } else { fs::copy(e.path(), &to).unwrap(); } }
+        }
+        copy(&home.join("mods"), &new.join("mods"));
+        fs::copy(home.join("config.json"), new.join("config.json")).unwrap();
+        fs::remove_dir_all(&home).unwrap();
+        fs::rename(&new, &home).unwrap();
+        fs::remove_file(self.0.join("fbx/game/version.dll")).unwrap();
+    }
+    fn left(&self) -> Result<Value, String> { self.act("manager/left", json!({})) }
+}
+
+#[test]
+fn a_new_manager_puts_the_game_right() {
+    let r = Rig::deleted_folder("holdnew");
+    assert!(r.hold().join(TEX).is_file() && r.hold().join(CORE).is_file() && r.gear(true, true));
+    assert_eq!(r.left().unwrap()["said"].as_array().unwrap().len(), 1);
+    assert!(r.gear(false, false) && !r.hold().exists() && !r.0.join("fbx/game/simpp/motions.txt").exists());
+    r.no_leftovers();
+    assert_eq!(r.left().unwrap()["said"].as_array().unwrap().len(), 0, "said once");
+    // and everything can go in again
+    r.loader().install(SIM).unwrap();
+    r.add().unwrap();
+    r.loader().install(GEAR).unwrap();
+    assert!(r.gear(true, true));
+    r.loader().all_off().unwrap();
+    assert!(r.gear(false, false) && !r.hold().exists(), "off leaves nothing beside the game");
+}
+
+#[test]
+fn all_off_in_a_new_manager_does_it_too() {
+    let r = Rig::deleted_folder("holdoff");
+    r.loader().all_off().unwrap();
+    assert!(r.gear(false, false) && !r.hold().exists());
+}
+
+#[test]
+fn a_file_of_somebody_else_stays() {
+    let r = Rig::deleted_folder("holdother");
+    r.put(&format!("game/{TEX}"), b"another one");
+    r.left().unwrap();
+    assert_eq!(r.get(&format!("game/{TEX}")), b"another one");
+    assert!(r.get(&format!("game/{ITEMS}")) == b"<items/>" && r.get(&format!("game/{CORE}")) == core());
+    assert_eq!(r.get(r.hold().join(TEX).strip_prefix(&r.0).unwrap().to_str().unwrap()), old_tex(), "its original is still held");
+}
+
+#[test]
+fn a_damaged_hold_changes_nothing() {
+    let r = Rig::deleted_folder("holdbad");
+    fs::write(r.hold().join(TEX), b"broken").unwrap();
+    assert!(r.left().unwrap_err().contains("Nothing was changed"));
+    assert!(r.gear(true, true));
+}
+
+#[test]
+fn putting_right_is_cut_off() {
+    for (n, rel) in [TEX, ITEMS, CORE, BBS].iter().enumerate() {
+        let r = Rig::deleted_folder(&format!("holdcut{n}"));
+        let held = OpenOptions::new().read(true).share_mode(1).open(r.0.join(format!("game/{rel}"))).unwrap();
+        assert!(r.left().is_err(), "{rel}");
+        drop(held);
+        port::start(&r.0.join("home")); // the next start goes on with it
+        assert!(r.gear(false, false), "{rel}");
+        r.no_leftovers();
+    }
+}
+
+#[test]
+fn what_went_in_before_there_was_a_hold() {
+    let r = Rig::with_gear("holdold");
+    r.loader().install(SIM).unwrap();
+    r.add().unwrap();
+    r.loader().install(GEAR).unwrap();
+    fs::remove_dir_all(r.hold()).unwrap(); // as an older manager left it
+    port::start(&r.0.join("home"));
+    assert!(r.hold().join(TEX).is_file() && r.hold().join(CORE).is_file() && r.gear(true, true) && r.mode(GEAR) == Mode::On);
+    r.unpack_anew();
+    r.left().unwrap();
+    assert!(r.gear(false, false));
+    // no hold and no folder: the game is left as it is
+    let r = Rig::deleted_folder("holdnone");
+    fs::remove_dir_all(r.hold()).unwrap();
+    r.left().unwrap();
+    assert!(r.gear(true, true));
+}
+
+#[test]
+fn a_hold_that_cannot_be_made_stops_nothing() {
+    let r = Rig::with_gear("holdnot");
+    fs::write(r.hold(), b"a file where the folder should be").unwrap();
+    r.loader().install(GEAR).unwrap();
+    assert!(r.gear(true, false));
+    r.loader().uninstall(GEAR).unwrap();
+    assert!(r.gear(false, false));
+}

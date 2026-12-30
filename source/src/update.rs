@@ -259,6 +259,9 @@ impl Loader {
     pub fn motions_get(&mut self) -> Res<Value> {
         drop(self.hold_game_closed()?);
         let _quiet = motions::Quiet;
+        motions::step("Looking at your game's files", 0.0);
+        if self.motions_fit().is_err() { let _ = self.put_right(); }
+        self.motions_fit()?;
         motions::step("Looking for the file", 0.0);
         let Some((.., asset)) = newest(&releases()?, "Real-Pitching-Motions-", ".fbxmotions") else { return Err("The motions could not be found on the download page.".into()) };
         let size = asset.size.max(1);

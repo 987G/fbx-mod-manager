@@ -366,7 +366,7 @@ impl Loader {
         match self.info(id) {
             _ if id == GAME => (GAME_NAME.into(), "1".into()),
             // ours comes with the manager and has no number of its own for the player
-            Ok(info) if info.makes.is_some() => (info.name, info.version),
+            Ok(info) if info.makes.is_some() || self.absorbed().is_ok_and(|inside| inside.contains(id)) => (info.name, info.version),
             Ok(info) => (format!("{} {}", info.name, info.version), info.version),
             Err(_) => (id.into(), "1".into()),
         }

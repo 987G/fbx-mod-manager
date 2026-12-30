@@ -32,7 +32,7 @@ fn link(from: &Path, to: &Path) -> Res<()> {
 /// What puts whole files into the game, the first of its files, all of them, and that first one as each public version makes it.
 type Whole<'a> = (&'a str, &'a [&'a str], &'a [&'a str]);
 const WHOLE: [Whole; 3] = [
-    ("The real pitching motions", &["PS4/ANIMATION/PITCHERSTREAM.BBS", "PS4/ANIMATION/MLBPITCHINGCORE.XBN", "FRONTEND/CREATEPLAYER/CREATEPLAYERANIMDEFNS.XML"], &["e1eb505f803f8fa3d79a271fb82e7e00"]),
+    ("The real pitching motions", &["PS4/ANIMATION/PITCHERSTREAM.BBS", "PS4/ANIMATION/MLBPITCHINGCORE.XBN", "FRONTEND/CREATEPLAYER/CREATEPLAYERANIMDEFNS.XML"], &["e1eb505f803f8fa3d79a271fb82e7e00", "0dae628817cd64f23e2919c95bc578ef"]),
     ("RTTS Equipment Unlocked", &["FRONTEND/RTTS/INVENTORYDATA.XML", "FRONTEND/RTTS/INVQUANTITYDATA.XML", "PS5/LIVECONTENT/LIVE.TEX"], &["7ad0027b92b76e0c6d6cb4214ba757c3"]),
     ("Real Rosters 2027", &["FRONTEND/STATS/ROSTERS.BIN", "FRONTEND/STATS/ROSTERS_INJ.BIN", "FRONTEND/STATS/ROSTERS_LIVE.BIN", "FRONTEND/STATS/PLAYERS.BIN", "FRONTEND/STATS/PLAYERS_INJ.BIN",
         "FRONTEND/STATS/PLAYERS_LIVE.BIN", "FRONTEND/STATS/STATS.BIN", "FRONTEND/STATS/STATS_INJ.BIN", "FRONTEND/STATS/STATS_LIVE.BIN"], &["3afe8c23e82364ce7e1769bcb6475d6b"]),
@@ -92,7 +92,9 @@ impl Loader {
     }
 
     /// Asked at every start: what a manager folder that is gone left in the game is taken out. Returns what to say.
-    pub fn left_behind(&self) -> Res<Vec<String>> {
+    pub fn left_behind(&mut self) -> Res<Vec<String>> {
+        let right = self.put_right()?;
+        if right > 0 && !self.orphan() { return Ok(vec![format!("An FBX Mod Manager folder that is gone had changed {right} of your game's files. They are the game's own again. Switch on here what you want to use.")]) }
         let (orphan, gone) = (self.orphan(), self.gone_home());
         if !orphan && gone.is_none() { return Ok(Vec::new()) }
         let place = gone.map_or(String::new(), |home| format!(": {}", home.display()));
@@ -109,7 +111,7 @@ impl Loader {
         let lost: Vec<&Whole> = WHOLE.iter().filter(|(_, files, built)| !self.state.originals.contains_key(files[0]) && crate::sum(&game.join(files[0])).is_ok_and(|now| built.contains(&now.as_str()))).collect();
         if lost.is_empty() { return None }
         let (names, files) = (lost.iter().map(|l| l.0).collect::<Vec<_>>().join(" and "), lost.iter().flat_map(|l| l.1.iter().copied()).collect::<Vec<_>>().join(", "));
-        Some(format!("Still in the game: {names}. The game's own files for that were kept in the old manager folder, which is gone. If it is in the Recycle Bin, put it back and start this manager again: it offers to move everything here. If not, copy these files from your own copy of the game, then use Tools > Repair in FastballX: {files}."))
+        Some(format!("Still in the game: {names}. The game's own files for that are in the folder of the manager that put it in. If you still have that folder, open the manager in it and press ALL OFF. If it is in the Recycle Bin, put it back and start this manager again: it offers to move everything here. If it is gone, copy these files from your own copy of the game, then use Tools > Repair in FastballX: {files}."))
     }
 
     /// The other manager's folder is gone, and only its library is still in the game. It was put beside the program, so it

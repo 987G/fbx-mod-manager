@@ -49,7 +49,7 @@ pub fn log(home: &Path, what: &str, body: &[u8], result: &Res<Value>) {
 
 /// At the manager's start: a restore that was cut short is ended.
 pub fn start(home: &Path) {
-    let result = Loader::new(home).and_then(|mut loader| { loader.finish_restore()?; loader.tidy_motions(); loader.tidy_made(); if loader.game().is_ok() { loader.mend_list()?; loader.complete_marks(); loader.complete_names()?; } Ok(()) });
+    let result = Loader::new(home).and_then(|mut loader| { loader.finish_restore()?; loader.tidy_motions(); loader.tidy_made(); loader.hold_what_is_in(); if loader.game().is_ok() { loader.mend_list()?; loader.complete_marks(); loader.complete_names()?; } Ok(()) });
     report::note(home, &format!("FBX Mod Manager {} started", env!("CARGO_PKG_VERSION")));
     if let Err(e) = result {
         report::note(home, &e);
@@ -181,7 +181,7 @@ pub fn act(home: &Path, what: &str, body: &[u8]) -> Option<Res<Value>> {
         "update/finish" => Loader::new(home).and_then(|mut loader| loader.update_finish()).map(|said| json!({"said": said})),
         "update/get" => Loader::new(home).and_then(|loader| loader.update_get()),
         "motions/get" => Loader::new(home).and_then(|mut loader| loader.motions_get()),
-        "manager/left" => Loader::new(home).and_then(|loader| loader.left_behind()).map(|said| json!({"said": said})),
+        "manager/left" => Loader::new(home).and_then(|mut loader| loader.left_behind()).map(|said| json!({"said": said})),
         "manager/other" => Loader::new(home).map(|loader| loader.other_manager()),
         "manager/take" => Loader::new(home).and_then(|mut loader| loader.take_over()).map(|said| json!({"said": said})),
         "mods/retire" => Loader::new(home).and_then(|mut loader| loader.retire()).map(|said| json!({"said": said})),

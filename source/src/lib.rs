@@ -18,6 +18,7 @@ pub mod equipment;
 mod fixes;
 pub mod front;
 mod import;
+mod keep;
 mod le90;
 mod made;
 pub mod motions;
@@ -37,6 +38,7 @@ mod sets;
 mod take;
 pub mod sha256;
 mod share;
+mod undo;
 mod update;
 mod zip;
 
@@ -747,6 +749,7 @@ impl Loader {
             self.keep_original(&game, rel, now)?;
         }
         // noted before the swap: after a power cut every file is still known
+        self.hold_on(&new, true);
         self.state.installed.insert(name, new);
         self.save()?;
         self.swap(&jobs)?;
@@ -799,8 +802,9 @@ impl Loader {
             jobs.push(Job { rel: rel.clone(), source, sum: want });
         }
         self.swap(&jobs)?;
-        if self.state.installed.remove(&name).is_some() {
+        if let Some(files) = self.state.installed.remove(&name) {
             self.save()?;
+            self.let_go(files.keys());
         }
         Ok(jobs.len())
     }

@@ -34,6 +34,7 @@ const FAULT: &str = "This file of real motions has a fault: some pitchers never 
 const OVER: (&str, u64, &str) = ("PS4/ANIMATION/MLBPITCHINGCORE_PATCH.XBN", 2_608_080, "751b180e0dedb18fde8502e561bbcf1b");
 /// The size of the originals in version 01.018.
 const ORIGINAL: [(&str, u64); 2] = [(GAME[0], 306_626_144), (GAME[1], 679_520)];
+const ORIGINAL_MD5: [&str; 2] = ["f657e1fcdfff2d577f4cc277e0d4190f", "3b1fdad83d3e90299a58d7eeca637518"];
 /// For the library, in its folder: the pack's version, then for each file its path, the sizes of the original and of the
 /// finished one, the md5, and four stretches of 64 KB (offset:FNV-1a), with tabs between.
 const MARKS: &str = "motions.txt";
@@ -397,14 +398,35 @@ impl Loader {
 
     /// The player's own original of one of the two files: the kept one, or the one in the game.
     fn motion_source(&self, item: &Item) -> Res<Option<PathBuf>> {
-        let Some(want) = &item.original else { return Ok(None) };
-        let (kept, there) = (self.original(&item.path), self.game()?.join(&item.path));
+        item.original.as_ref().map(|want| self.source_of(&item.path, want.size, &want.md5)).transpose()
+    }
+
+    /// The game's own file, kept here or in the game. When there is none, the sentence says which of the reasons it is: it is
+    /// what a player sends us as a picture.
+    fn source_of(&self, rel: &str, size: u64, md5: &str) -> Res<PathBuf> {
+        let (kept, there) = (self.original(rel), self.game()?.join(rel));
         for path in [&kept, &there] {
-            if fs::metadata(path).is_ok_and(|m| m.len() == want.size) && sum(path)? == want.md5 { return Ok(Some(path.clone())) }
+            if fs::metadata(path).is_ok_and(|m| m.len() == size) && sum(path)? == md5 { return Ok(path.clone()) }
         }
-        let name = item.path.rsplit('/').next().unwrap_or_default();
-        Err(format!("{name} in your game folder is not the game's own file of version 01.018, so the real motions cannot be built from it. \
-                     If you put other files in by hand, put the original back first. Nothing was changed."))
+        if let Some(home) = self.other_home() {
+            return Err(format!("The mods in your game were switched on in another FBX Mod Manager folder: {}. Close this manager, open it again and choose MOVE THEM HERE. Then try the real motions again. Nothing was changed.", home.display()));
+        }
+        if self.lost_files().is_some() {
+            return Err("The real motions in your game were put in by another FBX Mod Manager folder, and the game's own files could not be restored from them. If you still have that folder, open the manager in it, press ALL OFF, close it and try again here. \
+                        If it is gone, copy MLBPITCHINGCORE.XBN and PITCHERSTREAM.BBS from your own copy of the game into PS4/ANIMATION. The other mods work as they are. Nothing was changed.".into());
+        }
+        let name = rel.rsplit('/').next().unwrap_or_default();
+        Err(match fs::metadata(&there).map(|m| m.len()) {
+            Err(_) => format!("{name} is missing in your game folder. Copy it from your own copy of the game, then try again. Nothing was changed."),
+            Ok(found) if found == size => format!("{name} in your game folder is damaged: it has the right size, {found} bytes, but not the right contents. Copy it anew from your own copy of the game, then try again. Nothing was changed."),
+            Ok(found) => format!("{name} in your game folder has {found} bytes. The game's own file of version 01.018 has {size}. Another mod replaced it, or it is from another version of the game. Put the original back, then try again. Nothing was changed."),
+        })
+    }
+
+    /// Looked at before 120 MB are downloaded for nothing.
+    pub(crate) fn motions_fit(&self) -> Res<()> {
+        for ((rel, size), md5) in ORIGINAL.iter().zip(ORIGINAL_MD5) { self.source_of(rel, *size, md5)?; }
+        Ok(())
     }
 
     /// What a manager that was cut off while building left behind; the motions of before are still whole.

@@ -157,6 +157,7 @@ impl Loader {
         if let Some((name, _)) = self.roster_owner()? && !self.rosters_on(&name)?.is_empty() { self.put_roster(&name, None)?; }
         self.sweep()?;
         if self.orphan() { self.clear_orphan()?; }
+        let _ = self.put_right();
         if let Some(how) = self.lost_files() { return Err(format!("Everything else is off. {how}")) }
         Ok((count, left))
     }

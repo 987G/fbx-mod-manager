@@ -524,7 +524,7 @@ impl Loader {
 
     /// Makes the game folder hold these files of the mod and the originals of all its others, and the list their sizes.
     /// The caller holds the game closed. Returns how many files were changed.
-    fn set_files(&mut self, name: &str, want: &BTreeMap<String, PathBuf>) -> Res<usize> {
+    pub(crate) fn set_files(&mut self, name: &str, want: &BTreeMap<String, PathBuf>) -> Res<usize> {
         let have = self.state.installed.get(name).cloned().unwrap_or_default();
         if want.is_empty() && have.is_empty() {
             return Ok(0);
@@ -622,6 +622,7 @@ impl Loader {
             for (rel, now) in keep {
                 loader.keep_original(&game, rel, now)?;
             }
+            loader.hold_on(&new, true);
             // noted before the swap: after a power cut every file is still known
             let mut both = have.clone();
             both.extend(new.clone());
@@ -645,6 +646,7 @@ impl Loader {
         }
         self.state.more.moving = None;
         self.save()?;
+        self.let_go(have.keys().filter(|rel| !want.contains_key(*rel)));
         Ok(jobs.len())
     }
 

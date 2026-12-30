@@ -11,6 +11,19 @@ use crate::settings::{Said, field, label};
 use crate::{App, many, text};
 
 const LEVELS: [&str; 5] = ["MLB", "AAA", "AA", "A+", "NO CLUB"];
+/// The big league club each farm club belongs to, by its place in the game: 35 to 64 AAA, 65 to 94 AA, 95 to 124 A+.
+const ORG: [u64; 90] = [
+    4, 5, 3, 16, 18, 0, 19, 2, 17, 1, 6, 15, 23, 20, 21, 24, 22, 8, 9, 7, 26, 28, 27, 14, 10, 12, 25, 29, 11, 13,
+    17, 26, 4, 1, 18, 2, 6, 23, 0, 7, 19, 29, 5, 21, 11, 20, 22, 15, 3, 16, 13, 8, 24, 27, 9, 25, 10, 14, 12, 28,
+    21, 28, 27, 6, 12, 7, 16, 9, 24, 8, 20, 22, 0, 17, 2, 18, 19, 10, 3, 23, 1, 14, 15, 5, 29, 13, 25, 26, 11, 4
+];
+/// The club of the same organization at this level (0 MLB to 3 A+).
+fn same_club(club: u64, level: usize) -> Option<u64> {
+    let org = if club < 30 { club } else { *ORG.get(usize::try_from(club).ok()?.checked_sub(35)?)? };
+    if level == 0 { return Some(org) }
+    let first = 30 * level.checked_sub(1)?;
+    ORG.get(first..first + 30)?.iter().position(|o| *o == org).map(|at| (35 + first + at) as u64)
+}
 const PITCHING: [&str; 8] = ["STAMINA", "PITCHING_CLUTCH", "HITS_PER_BF", "HITS_PER_BF_RGHT", "HR_PER_BF", "K_PER_BF_LEFT", "K_PER_BF_RIGHT", "BB_PER_BF"];
 pub const NAME_RULE: &str = "Use letters, numbers, spaces and - ' . , & ( ) + only, up to 30 characters.";
 const NEW_HINT: &str = "Your changes make a roster of your own. The one you start from stays as it is.";
@@ -229,7 +242,7 @@ impl App {
         ui.horizontal_wrapped(|ui| {
             ui.spacing_mut().item_spacing = vec2(5.0, 5.0);
             for (n, name) in LEVELS.iter().enumerate() {
-                if small_pill(ui, &self.runs, &format!("ros-level:{name}"), name, self.ros.level == n && self.ros.query.is_empty()).clicked() { self.ros.level = n; self.ros.query.clear(); if n == 4 { self.ros.club = None; } }
+                if small_pill(ui, &self.runs, &format!("ros-level:{name}"), name, self.ros.level == n && self.ros.query.is_empty()).clicked() { self.ros.level = n; self.ros.query.clear(); self.ros.club = self.ros.club.and_then(|club| same_club(club, n)); }
             }
         });
         ui.add_space(8.0);
@@ -487,6 +500,15 @@ fn labelled<R>(ui: &mut Ui, name: &str, body: impl FnOnce(&mut Ui, f32) -> R) ->
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn every_club_has_one_at_each_level() {
+        for org in 0..30 {
+            let all: Vec<u64> = (0..4).map(|level| super::same_club(org, level).unwrap()).collect();
+            assert!(all[0] == org && (35..65).contains(&all[1]) && (65..95).contains(&all[2]) && (95..125).contains(&all[3]));
+            for club in &all { assert_eq!((0..4).map(|level| super::same_club(*club, level).unwrap()).collect::<Vec<_>>(), all); }
+        }
+        assert_eq!((super::same_club(0, 4), super::same_club(32, 1), super::same_club(140, 1)), (None, None, None));
+    }
     use super::*;
     #[test]
     fn names() {
