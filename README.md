@@ -57,8 +57,7 @@ The mods are all off when you start the manager for the first time. What each pa
 ## Good to know
 
 - **Your saves:** the manager can make backups of them and put one back (SETTINGS). Make one before you try things out.
-- **After FastballX repairs or updates the game**, switch your mods on again: the ones that change the game's program are off after it. If a mod doesn't fit a new version of
-  FastballX, it changes nothing and says so.
+- **After FastballX repairs or updates the game,** the manager puts back the mods that change the game's program, by itself, and tells you. If a mod doesn't fit a new version of FastballX, it stays off and the manager says which.
 - **Rosters:** Simulation++ brings one, Real Rosters 2027. Built on Uzi's rosters, with new ratings, contracts and lineups. Big leaguers' ratings built with MLB Statcast data. Choose it at the top of its card; the game's own is the default. ADD A ROSTER on the page ROSTERS takes one you have
   downloaded, also from the Switch version; a roster you saved inside the game can't be added. A franchise or career you already started keeps its own roster unless you change it.
 - **Pitches in old saves:** the first time you load a franchise or career with this version, some pitches change to the type the pitcher really throws (a sinker may become a two-seamer). Once you save, that stays, even with Pitch mix off, so copy your save first if you want to keep it as it was.

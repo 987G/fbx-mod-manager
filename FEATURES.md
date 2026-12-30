@@ -1,6 +1,6 @@
 # What's in it
 
-FBX Mod Manager 0.6.11, a public beta, for FastballX 0.1.0 or 0.1.1 and game update 01.018.000.
+FBX Mod Manager 0.6.12, a public beta, for FastballX 0.1.0 or 0.1.1 and game update 01.018.000.
 
 ## The manager
 
@@ -15,7 +15,7 @@ FBX Mod Manager 0.6.11, a public beta, for FastballX 0.1.0 or 0.1.1 and game upd
 - Add mods from a zip, share your own as a zip, and keep sets of mods to switch between.
 - REPORT A PROBLEM makes a zip with the logs for you to send. Nothing is uploaded by itself.
 
-## Simulation++ 0.1.3 Beta
+## Simulation++ 0.1.5 Beta
 
 This is a beta: it is early, and things will change. Each part has its own switch.
 
@@ -23,7 +23,7 @@ This is a beta: it is early, and things will change. Each part has its own switc
 
 | Part | What it does |
 |---|---|
-| Pitch speed | Pitches reach the plate as fast as real ones. Needs both pitch speed sliders at +5 in the game's settings. |
+| Pitch speed | Pitches a pitcher has thrown often enough in the big leagues come as fast as his real ones; all others keep the game's speed. Needs both pitch speed sliders at +5 in the game's settings. |
 | Pitch break | Each pitch moves like that pitcher's real one. Tired pitchers keep their break. |
 | Pitch locations | Computer pitchers aim where they really aim, and miss by as much. |
 | Pitch mix | Pitchers have their real pitches and throw each as often as they really do. |
@@ -38,6 +38,7 @@ These came in last. They have been played in a few games only, so tell us what l
 | Part | What it does |
 |---|---|
 | New pitches | Knuckleballs dance like real ones, Devin Williams throws his Airbender, and position players on the mound lob an Eephus. |
+| Your swings | Hit the ball well and it leaves the bat as hard as your hitter really can. On perfect-perfects his POWER against this pitcher's hand decides how often it's a home run: about 1 in 20 at 25, nearly half at 99. Real players go by their own MLB exit speeds. Needs Ball flight. |
 | Fair swing timing | Your swing counts as pressed 0.04 seconds earlier, to make up for the picture reaching you late. If you swing too early with it, switch it off. |
 | Ball flight | Hit balls fly, bounce and roll as they do in real life, with spin, wind and each park's real weather. Works best with Fielders. Runners are still the game's own, so hits and runs are not quite right yet. |
 | Fielders | Fielders stand where real ones stand, shift for each batter, and outfielders turn, run and pick the ball up as real ones do. |

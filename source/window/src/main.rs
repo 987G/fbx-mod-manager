@@ -74,6 +74,7 @@ pub struct App {
     mot: motions::Motions,
     /// Tried once a start: a newer version of a mod was unzipped over the one that is on.
     renewed: bool,
+    held: bool,
     /// Asked once a start: mods of ours that are gone.
     retired: bool,
     upd: updating::Updating,
@@ -113,7 +114,7 @@ impl App {
         let (back, done) = Back::new(home.to_owned(), ctx.clone());
         let mut app = App { back, done, runs: Runs::new(ctx), smoke: smoke::Smoke::new(ctx), page: Page::Home, state: json!({"mods": [], "game": {}}), loaded: false, picked: String::new(),
             focus_row: true, top_card: true, busy: None, kept: false, news: None, notes: vec![], noted: BTreeMap::new(), asked: 0, status: ("Reading the mods …".into(), Tone::Busy), ask: None,
-            pictures: HashMap::new(), card_height: 400.0, checked: Instant::now(), checking: false, had_focus: true, home: Default::default(), mot: Default::default(), renewed: false, retired: false, moved: false, upd: Default::default(), large: Default::default(), set: Default::default(), sheet: None, sheet_height: 300.0, ros: Default::default(), mus: Default::default() };
+            pictures: HashMap::new(), card_height: 400.0, checked: Instant::now(), checking: false, had_focus: true, home: Default::default(), mot: Default::default(), renewed: false, held: false, retired: false, moved: false, upd: Default::default(), large: Default::default(), set: Default::default(), sheet: None, sheet_height: 300.0, ros: Default::default(), mus: Default::default() };
         app.look();
         app.read_folder(true); // a first start: nothing works before the folder is known
         app
@@ -186,6 +187,8 @@ impl App {
         self.move_in();
         self.retire();
         self.renew();
+        self.code_again();
+        self.hold_second();
         self.offer_motions();
     }
 
@@ -257,6 +260,33 @@ impl App {
                 Err(e) => (e, Tone::Error),
             })));
         });
+    }
+
+    /// After every look: FastballX may have built the program anew while this window was open.
+    fn code_again(&mut self) {
+        if !self.moved || self.busy.is_some() || self.running() || !self.loaded || self.ask.is_some() || self.sheet.is_some() { return }
+        self.back.call("code/again", json!({}), Box::new(|app, got| match got {
+            Ok(v) if v["said"].as_array().is_some_and(|said| !said.is_empty()) => app.tell("AFTER FASTBALLX'S UPDATE OR REPAIR", &v),
+            Ok(_) => {}
+            Err(e) => app.say(e, Tone::Error),
+        }));
+    }
+
+    /// Once a start: the game's own files get their second place, also when manager and game are on different drives. A copy of
+    /// up to some gigabytes, one time only; not beside a running game.
+    fn hold_second(&mut self) {
+        if self.held || self.busy.is_some() || self.running() || self.ask.is_some() || self.sheet.is_some() { return }
+        self.held = true;
+        self.back.call("hold/missing", json!({}), Box::new(|app, got| {
+            if !got.is_ok_and(|v| v["files"].as_u64() > Some(0)) { return }
+            if app.busy.is_some() || app.running() { app.held = false; return }
+            let before = app.status.0.clone();
+            app.begin("Keeping your game's own files in a second place …");
+            app.back.call("hold/copy", json!({}), Box::new(move |app, got| app.end(move |_| match got {
+                Ok(_) => (if before.starts_with("FBX Mod Manager") { before } else { "Your game's own files are kept in a second place now, beside the game's folder.".into() }, Tone::Plain),
+                Err(e) => (e, Tone::Error),
+            })));
+        }));
     }
 
     fn fetch_pictures(&mut self) {

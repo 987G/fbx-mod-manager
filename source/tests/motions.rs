@@ -758,3 +758,32 @@ fn a_hold_that_cannot_be_made_stops_nothing() {
     r.loader().uninstall(GEAR).unwrap();
     assert!(r.gear(false, false));
 }
+
+#[test]
+fn a_copy_where_no_link_can_be_made() {
+    let r = Rig::with_gear("holdcopy");
+    r.loader().install(SIM).unwrap();
+    r.add().unwrap();
+    r.loader().install(GEAR).unwrap();
+    assert!(r.loader().hold_missing().is_empty() && r.act("hold/copy", json!({})) == Ok(json!({"files": 0})));
+    // as after an update with the manager on another drive: everything is on, and nothing is held
+    fs::remove_dir_all(r.hold()).unwrap();
+    assert_eq!(r.act("hold/missing", json!({})), Ok(json!({"files": 5})));
+    // cut off at the second file: the first one counts, and the next start goes on
+    fs::create_dir_all(r.hold().join(TEX)).unwrap(); // a folder in the way
+    assert!(r.act("hold/copy", json!({})).is_err());
+    fs::remove_dir(r.hold().join(TEX)).unwrap();
+    assert!(r.loader().hold_missing().len() < 5);
+    r.act("hold/copy", json!({})).unwrap();
+    assert!(r.loader().hold_missing().is_empty() && r.gear(true, true));
+    r.no_leftovers();
+    // a damaged safety copy is never held for good
+    fs::remove_dir_all(r.hold()).unwrap();
+    r.put(&format!("home/originals/{TEX}"), b"broken");
+    assert!(r.act("hold/copy", json!({})).unwrap_err().contains("damaged") && !r.hold().join(TEX).exists());
+    r.put(&format!("home/originals/{TEX}"), &old_tex());
+    r.act("hold/copy", json!({})).unwrap();
+    r.unpack_anew();
+    r.left().unwrap();
+    assert!(r.gear(false, false) && !r.hold().exists());
+}

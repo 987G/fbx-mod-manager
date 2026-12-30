@@ -355,7 +355,7 @@ impl App {
             if !text(m, "notes").is_empty() { head(ui, "Notes"); body(ui, text(m, "notes")); }
             let files: Vec<&str> = m["files"].as_array().into_iter().flatten().filter_map(Value::as_str).collect();
             if !files.is_empty() { head(ui, "Files it replaces"); body(ui, &files.join("\n")); }
-            if places > 0 { head(ui, "What it changes"); note(ui, &format!("{} in the game's program. After a repair or update of FastballX it is off: switch it on again.", many(places, "place", "places")), TEXT); }
+            if places > 0 { head(ui, "What it changes"); note(ui, &format!("{} in the game's program. After a repair or update of FastballX the manager puts it back by itself.", many(places, "place", "places")), TEXT); }
             if let Some(n) = m["parts"].as_u64().filter(|n| *n > 0) {
                 head(ui, "What it changes");
                 note(ui, &format!("{} inside the game's files. The old parts are kept in \"originals\", so switching it off brings them back exactly.", many(n as usize, "small part", "small parts")), TEXT);

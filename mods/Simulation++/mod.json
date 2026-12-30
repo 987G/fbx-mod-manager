@@ -1,6 +1,6 @@
 {
  "name": "Simulation++",
- "version": "0.1.3",
+ "version": "0.1.5",
  "author": "987G",
  "description": "Beta. Pitchers, computer hitters, fielders and umpires play like real ones, balls fly off the bat like real ones, and in a franchise young players grow by their potential. Every part has its own switch.",
  "groups": [
@@ -26,7 +26,7 @@
    "id": "pitch_speed",
    "group": "pitching",
    "name": "Pitch speed",
-   "about": "Pitches reach the plate as fast as real ones. Needs both pitch speed sliders at +5 in the game's settings.",
+   "about": "Pitches a pitcher has thrown often enough in the big leagues come as fast as his real ones; all others keep the game's speed. Needs both pitch speed sliders at +5 in the game's settings.",
    "needs": [],
    "ready": true
   },
@@ -87,11 +87,11 @@
    "id": "your_swings",
    "group": "hitting",
    "name": "Your swings",
-   "about": "Your perfect-perfects and other well-hit balls leave the bat as hard as your hitter's real ones.",
+   "about": "Hit the ball well and it leaves the bat as hard as your hitter really can. On perfect-perfects his POWER against this pitcher's hand decides how often it's a home run: about 1 in 20 at 25, nearly half at 99. Real players go by their own MLB exit speeds. Needs Ball flight. New, still being tested.",
    "needs": [
     "ball_flight"
    ],
-   "ready": false
+   "ready": true
   },
   {
    "id": "fair_timing",

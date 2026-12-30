@@ -13,7 +13,8 @@ mod on {
     struct Run { steps: VecDeque<String>, until: Instant, late: Instant, seen: BTreeMap<String, Rect>, last: BTreeMap<String, Rect>, up: Option<egui::Pos2>, close: bool, shot: Arc<AtomicBool> }
     /// For a picture that shows no folder of a real PC.
     pub fn folder(f: &str) -> String { std::env::var("FBX_SHOWN").unwrap_or(f.into()) }
-    static DROPPED: Mutex<Vec<std::path::PathBuf>> = Mutex::new(vec![]);
+    static AWAY: std::sync::Mutex<Option<std::time::Instant>> = std::sync::Mutex::new(None);
+static DROPPED: Mutex<Vec<std::path::PathBuf>> = Mutex::new(vec![]);
     pub fn dropped() -> Vec<std::path::PathBuf> { std::mem::take(&mut DROPPED.lock().unwrap()) }
     static RUN: Mutex<Option<Run>> = Mutex::new(None);
 
@@ -32,7 +33,7 @@ mod on {
         ctx.request_repaint_after(Duration::from_millis(30));
         // the real mouse does not disturb a trial
         raw.events.retain(|e| !matches!(e, Event::PointerMoved(_) | Event::PointerButton { .. } | Event::PointerGone | Event::MouseWheel { .. }));
-        raw.focused = true;
+        raw.focused = AWAY.lock().unwrap().is_none_or(|until| std::time::Instant::now() >= until);
         if let Some(at) = run.up.take() { raw.events.push(Event::PointerButton { pos: at, button: PointerButton::Primary, pressed: false, modifiers: Modifiers::NONE }); if run.close { let ctx = ctx.clone(); std::thread::spawn(move || { std::thread::sleep(Duration::from_millis(60)); ctx.send_viewport_cmd(ViewportCommand::Close); ctx.request_repaint(); }); } return }
         if run.shot.load(Relaxed) || Instant::now() < run.until || !idle && !run.steps.front().is_some_and(|s| s.starts_with("!")) { run.seen.clear(); return }
         let last = std::mem::take(&mut run.seen);
@@ -74,6 +75,8 @@ mod on {
                 for pressed in [true, false] { raw.events.push(Event::Key { key, physical_key: None, pressed, repeat: false, modifiers: Modifiers::NONE }); }
                 println!("ok {step}");
             } else { println!("NO SUCH KEY {rest}") },
+            // another window in front for a while, then back in this one
+            "away" => { *AWAY.lock().unwrap() = Some(std::time::Instant::now() + std::time::Duration::from_millis(rest.parse().unwrap_or(1500))); println!("ok {step}"); wait = rest.parse::<u64>().unwrap_or(1500) as _; }
             "wait" => wait = rest.parse().unwrap_or(300),
             "size" => if let Some((w, h)) = rest.split_once(' ') { ctx.send_viewport_cmd(ViewportCommand::InnerSize(egui::vec2(w.parse().unwrap_or(1400.), h.parse().unwrap_or(860.)))); wait = 500; },
             "shot" => {

@@ -33,7 +33,7 @@ fn decoded(text: &str) -> String {
 
 /// A line for the manager's log: what was asked for and how it ended.
 pub fn log(home: &Path, what: &str, body: &[u8], result: &Res<Value>) {
-    if result.is_ok() && ["saves", "music", "sets", "report/file", "careers", "roster", "roster/player", "roster/see", "running/list", "running/open", "running/player", "fastballx/where", "fixes", "picture", "manager/other", "update/check", "motions", "motions/is", "motions/progress"].contains(&what) {
+    if result.is_ok() && ["saves", "music", "sets", "report/file", "careers", "roster", "roster/player", "roster/see", "running/list", "running/open", "running/player", "fastballx/where", "fixes", "picture", "manager/other", "hold/missing", "code/again", "update/check", "motions", "motions/is", "motions/progress"].contains(&what) {
         return; // only looked at
     }
     // a zip is never written out, whatever its size, nor is anything that is not plain text
@@ -181,6 +181,9 @@ pub fn act(home: &Path, what: &str, body: &[u8]) -> Option<Res<Value>> {
         "update/finish" => Loader::new(home).and_then(|mut loader| loader.update_finish()).map(|said| json!({"said": said})),
         "update/get" => Loader::new(home).and_then(|loader| loader.update_get()),
         "motions/get" => Loader::new(home).and_then(|mut loader| loader.motions_get()),
+        "code/again" => Loader::new(home).and_then(|mut loader| loader.code_again()).map(|said| json!({"said": said})),
+        "hold/missing" => Loader::new(home).map(|loader| json!({"files": loader.hold_missing().len()})),
+        "hold/copy" => Loader::new(home).and_then(|loader| loader.hold_copy()).map(|files| json!({"files": files})),
         "manager/left" => Loader::new(home).and_then(|mut loader| loader.left_behind()).map(|said| json!({"said": said})),
         "manager/other" => Loader::new(home).map(|loader| loader.other_manager()),
         "manager/take" => Loader::new(home).and_then(|mut loader| loader.take_over()).map(|said| json!({"said": said})),

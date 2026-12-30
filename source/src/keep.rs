@@ -152,6 +152,46 @@ impl Loader {
         if files.iter().any(|(rel, md5)| !held.files.get(rel).is_some_and(|one| one.put.contains(md5))) { self.hold_on(&files, false); }
     }
 
+    /// What went in before there was this hold, on another drive than the manager's: a link can't be made, so it takes a copy.
+    pub fn hold_missing(&self) -> Vec<String> {
+        let (Some(hold), held) = (self.hold(), self.held()) else { return Vec::new() };
+        let mut out: Vec<String> = self.state.installed.iter().filter(|(name, _)| *name != LEFT).flat_map(|(_, files)| files)
+            .filter(|(rel, put)| self.state.originals.contains_key(*rel) && self.original(rel).is_file()
+                && !(hold.join(rel).is_file() && held.files.get(*rel).is_some_and(|one| one.put.contains(*put))))
+            .map(|(rel, _)| rel.clone()).collect();
+        out.sort();
+        out.dedup();
+        out
+    }
+
+    /// Copies them, once. The room is looked at first, and each copy is proven before it counts. Returns how many.
+    pub fn hold_copy(&self) -> Res<usize> {
+        let missing = self.hold_missing();
+        let (Some(hold), false) = (self.hold(), missing.is_empty()) else { return Ok(0) };
+        let need: u64 = missing.iter().filter_map(|rel| fs::metadata(self.original(rel)).ok()).map(|m| m.len()).sum();
+        motions::room(&self.game()?, need).map_err(|e| format!("The game's own files could not be kept in a second place yet. {e} Until then, don't delete the manager's folder while a mod is on."))?;
+        let _quiet = motions::Quiet;
+        let mut held = self.held();
+        for rel in &missing {
+            motions::step("Keeping your game's own files in a second place", 0.0);
+            let (place, original) = (hold.join(rel), &self.state.originals[rel]);
+            if let Some(folder) = place.parent() { at(fs::create_dir_all(folder), "make", folder)?; }
+            let part = crate::beside(&place);
+            let _ = fs::remove_file(&part);
+            let good = motions::copy(&self.original(rel), &part).and_then(|()| at(fs::OpenOptions::new().write(true).open(&part).and_then(|f| f.sync_all()), "write", &part)).and_then(|()| sum(&part));
+            if good.as_ref() != Ok(original) {
+                let _ = fs::remove_file(&part);
+                return Err(good.err().unwrap_or_else(|| format!("The safety copy of {rel} is damaged. It was not kept in a second place.")));
+            }
+            at(fs::rename(&part, &place), "write", &place)?;
+            let one = held.files.entry(rel.clone()).or_default();
+            if one.original != *original { *one = One { original: original.clone(), put: Vec::new() }; }
+            for put in self.state.installed.values().filter_map(|files| files.get(rel)) { if !one.put.contains(put) { one.put.push(put.clone()); } }
+            self.write_held(&held)?; // each for itself: what is cut off goes on at the next start
+        }
+        Ok(missing.len())
+    }
+
     /// Also what a power cut stopped in the middle.
     pub(crate) fn put_left_back(&mut self) -> Res<()> {
         if !self.state.installed.contains_key(LEFT) { return Ok(()) }

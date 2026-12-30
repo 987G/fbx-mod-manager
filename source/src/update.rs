@@ -216,6 +216,7 @@ impl Loader {
         if !new.is_dir() || number(&version) != number(env!("CARGO_PKG_VERSION")) { return Ok(None) }
         drop(self.hold_game_closed()?);
         let was: Set = if place.join("was.json").exists() { read_json(&place.join("was.json"))? } else {
+            let _ = self.code_again(); // FastballX may have been updated just before
             let now = self.as_now()?;
             write_text(&place.join("was.json"), &json!(now).to_string())?;
             now

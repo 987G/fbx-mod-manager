@@ -94,6 +94,7 @@ impl Loader {
         self.finish_restore()?;
         let had = self.state.more.backups.clone();
         self.fixes_before_start();
+        if let Err(e) = self.code_again() { crate::report::note(&self.home, &format!("code mods again: {e}")); } // the game starts without them too
         self.keep_vsync()?;
         self.before_play()?;
         self.fill_tokens()?;

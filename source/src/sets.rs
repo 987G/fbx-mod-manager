@@ -86,11 +86,14 @@ impl Loader {
     /// Switches everything as in `to`, or nothing. Returns how many mods were switched.
     fn reach(&mut self, to: &Set) -> Res<usize> {
         drop(self.hold_game_closed()?);
+        let _ = self.code_again(); // what a repair of FastballX took out belongs to "before"
         let before = self.as_now()?;
-        self.go(to).map_err(|e| match self.go(&before) {
+        let count = self.go(to).map_err(|e| match self.go(&before) {
             Ok(_) => format!("{e} Your mods are switched as they were before."),
             Err(_) => format!("{e} Look at the switches again before you play."),
-        })
+        })?;
+        self.forget_code(|name| to.mods.get(name) == Some(&false))?;
+        Ok(count)
     }
 
     /// Whether two mods can never be on together. A broken mod cannot be judged.
@@ -153,6 +156,7 @@ impl Loader {
         let left = self.mods()?.into_iter().filter(|name| !now.mods.contains_key(name) && !inside.contains(name)).collect();
         let to = Set { mods: now.mods.keys().map(|name| (name.clone(), false)).collect(), fixes: Some(false), ..Set::default() }; // the game as it was made
         let count = self.reach(&to)?;
+        self.forget_code(|_| true)?;
         // a roster that a version without the choice left behind: its mod is off, so nothing above took it out
         if let Some((name, _)) = self.roster_owner()? && !self.rosters_on(&name)?.is_empty() { self.put_roster(&name, None)?; }
         self.sweep()?;

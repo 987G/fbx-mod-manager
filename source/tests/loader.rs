@@ -2000,3 +2000,90 @@ fn moving_in_after_the_old_folder_was_deleted() {
     assert!(r.second().install(SIM).is_err());
     assert_eq!(fs::read(r.fbx("version.dll")).unwrap(), b"a mod loader");
 }
+
+impl Rig {
+    /// What FastballX does: the program anew, its record last.
+    fn build(&self, program: &[u8], when: u32) {
+        fs::write(self.exe(), program).unwrap();
+        fs::write(self.0.join("fbx/game/fastballx-install.json"), format!("{{\"installed\": {when}}}")).unwrap();
+    }
+    fn modes(&self) -> Vec<Mode> { ["c1", "c2", "c3"].iter().map(|n| self.loader().mode(n).unwrap()).collect() }
+}
+
+#[test]
+fn code_comes_back_after_a_build() {
+    use Mode::{Foreign, Off, On};
+    let r = Rig::new("again");
+    r.add_code();
+    r.build(&program(), 1);
+    r.loader().install("c1").unwrap();
+    r.loader().install("c3").unwrap();
+    assert_eq!(r.loader().code_again(), Ok(vec![]));
+    // built anew: both come back, said once
+    r.build(&program(), 2);
+    assert_eq!(r.modes(), [Off, Off, Off]);
+    let said = r.loader().code_again().unwrap();
+    assert!(said.len() == 1 && said[0].contains("c1, c3"), "{said:?}");
+    assert_eq!((r.modes(), r.loader().code_again()), (vec![On, Off, On], Ok(vec![])));
+    // off by the player: stays off, with the same program and with a new one
+    r.loader().uninstall("c3").unwrap();
+    assert_eq!(r.loader().code_again(), Ok(vec![]));
+    r.build(&program(), 3);
+    r.loader().code_again().unwrap();
+    assert_eq!(r.modes(), [On, Off, Off]);
+    // an older manager took it out without a note: the record is the same, so it stays out
+    fs::write(r.exe(), program()).unwrap();
+    assert_eq!((r.loader().code_again(), r.modes()), (Ok(vec![]), vec![Off, Off, Off]));
+    // and one that an older manager switched on is known from then on
+    r.loader().install("c3").unwrap();
+    fs::remove_file(r.0.join("home/state.json")).unwrap();
+    r.loader().code_again().unwrap();
+    r.build(&program(), 4);
+    r.loader().code_again().unwrap();
+    assert_eq!(r.modes(), [Off, Off, On]);
+    // a new program that holds something else there: said once, the others come, and the next build brings it back
+    r.loader().install("c1").unwrap();
+    let mut other = program();
+    other[0x500] = 0x99;
+    r.build(&other, 5);
+    let said = r.loader().code_again().unwrap();
+    assert!(said.len() == 2 && said[0].contains(": c3.") && said[1].contains("c1 does not fit"), "{said:?}");
+    assert_eq!((r.modes()[0], r.loader().code_again()), (Foreign, Ok(vec![])));
+    r.build(&program(), 6);
+    r.loader().code_again().unwrap();
+    assert_eq!(r.modes(), [On, Off, On]);
+}
+
+#[test]
+fn code_does_not_come_back_unasked() {
+    use Mode::{Off, On};
+    let r = Rig::new("againnot");
+    r.add_code();
+    r.build(&program(), 1);
+    r.loader().install("c1").unwrap();
+    r.loader().install("c3").unwrap();
+    // while FastballX builds there is no record: nothing is touched, nothing forgotten
+    r.build(&program(), 2);
+    fs::remove_file(r.0.join("fbx/game/fastballx-install.json")).unwrap();
+    assert_eq!((r.loader().code_again(), r.modes()), (Ok(vec![]), vec![Off, Off, Off]));
+    // while the game runs neither
+    r.build(&program(), 2);
+    let game = OpenOptions::new().read(true).share_mode(1).open(r.exe()).unwrap();
+    assert!(r.loader().code_again().unwrap_err().contains("is running"));
+    drop(game);
+    // one switched by hand before the others are back: they are not lost
+    r.loader().install("c1").unwrap();
+    r.loader().code_again().unwrap();
+    assert_eq!(r.modes(), [On, Off, On]);
+    // ALL OFF right after a build means off
+    r.build(&program(), 3);
+    r.loader().all_off().unwrap();
+    r.loader().code_again().unwrap();
+    r.build(&program(), 4);
+    assert_eq!((r.loader().code_again(), r.modes()), (Ok(vec![]), vec![Off, Off, Off]));
+    // a mod whose folder is gone is no trouble
+    r.loader().install("c3").unwrap();
+    r.build(&program(), 5);
+    fs::remove_dir_all(r.0.join("home/mods/c3")).unwrap();
+    assert_eq!(r.loader().code_again(), Ok(vec![]));
+}

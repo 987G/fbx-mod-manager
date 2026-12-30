@@ -7,6 +7,7 @@
 //! notes in `state.json`; neither holds the game's path, so moving the game to another disk changes nothing.
 
 mod added;
+mod again;
 mod backups;
 mod careers;
 pub mod choice;
@@ -107,6 +108,9 @@ struct State {
     /// The data mod whose bytes are being written right now. Still there after a power cut: "off" then repairs.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     writing: Option<String>,
+    /// The code mods that are on, for after a repair or update of FastballX (again.rs).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    code_on: Option<again::CodeOn>,
     #[serde(flatten)]
     more: parts::Notes,
 }
@@ -682,7 +686,8 @@ impl Loader {
             if let Some(other) = self.code_rival(&name, &places)? {
                 return Err(format!("{name} and {other} both change the same place in the game. Turn off {other} first."));
             }
-            return code::switch(&self.program(), &self.home.join("originals").join("program"), self.game().ok().as_deref(), held, &places, true);
+            return code::switch(&self.program(), &self.home.join("originals").join("program"), self.game().ok().as_deref(), held, &places, true)
+                .inspect(|_| drop(self.remember_code(&name, true)));
         }
         let places = self.data(&name)?;
         if !places.is_empty() {
@@ -770,9 +775,11 @@ impl Loader {
         if !places.is_empty() {
             let held = self.hold_game_closed()?;
             if self.mode(&name)? == Mode::Off {
+                self.remember_code(&name, false)?;
                 return Ok(0);
             }
-            return code::switch(&self.program(), &self.home.join("originals").join("program"), self.game().ok().as_deref(), held, &places, false);
+            return code::switch(&self.program(), &self.home.join("originals").join("program"), self.game().ok().as_deref(), held, &places, false)
+                .inspect(|_| drop(self.remember_code(&name, false)));
         }
         let places = self.data(&name)?;
         if !places.is_empty() {
