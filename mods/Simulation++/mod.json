@@ -1,8 +1,8 @@
 {
- "name": "Simulation++",
+ "name": "Real Baseball Overhaul",
  "version": "0.1.6",
  "author": "987G",
- "description": "Beta. Pitchers, computer hitters, fielders and umpires play like real ones, balls fly off the bat like real ones, and in a franchise young players grow by their potential. Every part has its own switch.",
+ "description": "The big one: it makes the game play like real baseball. Pitchers, computer hitters, fielders and umpires act like real ones, batted balls fly like real ones, and young players in a franchise grow by their potential. Every part has its own switch. Still a beta.",
  "groups": [
   {
    "id": "pitching",

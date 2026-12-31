@@ -10,13 +10,13 @@ use crate::{Res, at, motions};
 
 pub(crate) struct Known { pub rel: &'static str, pub original: &'static str, pub size: u64, pub put: &'static str, how: How }
 #[derive(Clone, Copy)]
-enum How { Clips, Styles, Names, Rows, Pictures }
+enum How { Clips, Styles, Names, Rows, /** how many of the pictures are ours */ Pictures(usize) }
 
 const fn known(rel: &'static str, original: &'static str, size: u64, put: &'static str, how: How) -> Known { Known { rel, original, size, put, how } }
 const CORE: &str = "PS4/ANIMATION/MLBPITCHINGCORE.XBN";
 const BBS: &str = "PS4/ANIMATION/PITCHERSTREAM.BBS";
 /// Every file that a public version ever put in and that can be turned back. Rosters can't: they write over values.
-pub(crate) const KNOWN: [Known; 8] = [
+pub(crate) const KNOWN: [Known; 10] = [
     known(CORE, "f657e1fcdfff2d577f4cc277e0d4190f", 583_203_504, "d2cd98e1b52e60c796c0ccb9356734f8", How::Clips),
     known(BBS, "3b1fdad83d3e90299a58d7eeca637518", 1_511_288, "e1eb505f803f8fa3d79a271fb82e7e00", How::Styles),
     known(CORE, "f657e1fcdfff2d577f4cc277e0d4190f", 581_755_696, "914299db7f06ea518dad8eaa569a1746", How::Clips),
@@ -24,7 +24,10 @@ pub(crate) const KNOWN: [Known; 8] = [
     known("FRONTEND/CREATEPLAYER/CREATEPLAYERANIMDEFNS.XML", "37a6a9bfe5ce73af9e22abd58109f1ff", 308_774, "2b2c62fd0236d43a1e0015692ab747f5", How::Names),
     known("FRONTEND/RTTS/INVENTORYDATA.XML", "5a03d941a39ae8c5bab510b00b7ec723", 165_651, "7ad0027b92b76e0c6d6cb4214ba757c3", How::Rows),
     known("FRONTEND/RTTS/INVQUANTITYDATA.XML", "958299b2363563db3289c29cfd3d571f", 19_695, "af46bc93bceeebf269550243f0dbdb84", How::Rows),
-    known("PS5/LIVECONTENT/LIVE.TEX", "e426c1b726063e1d61929d15d4c89520", 1_342_785_168, "e07d428a4f0b3ffa95481b48d4ca34b4", How::Pictures),
+    known("PS5/LIVECONTENT/LIVE.TEX", "e426c1b726063e1d61929d15d4c89520", 1_342_785_168, "e07d428a4f0b3ffa95481b48d4ca34b4", How::Pictures(56)),
+    // since 0.7.0 with a picture of each piece
+    known("FRONTEND/RTTS/INVENTORYDATA.XML", "5a03d941a39ae8c5bab510b00b7ec723", 164_676, "2aed7f67ef310fbe33aaecd2b5e01803", How::Rows),
+    known("PS5/LIVECONTENT/LIVE.TEX", "e426c1b726063e1d61929d15d4c89520", 1_460_120_880, "fb8d440c2db5bd8c49daa11f53bacaa9", How::Pictures(503)),
 ];
 
 const ODD: &str = "The file has another form than this version knows. Nothing was changed.";
@@ -41,7 +44,7 @@ pub(crate) fn undo(file: &Known, from: &Path, to: &Path) -> Res<()> {
     let whole = || at(fs::read(from), "read", from);
     let made = match file.how {
         How::Clips => return clips(from, to),
-        How::Pictures => return pictures(from, to),
+        How::Pictures(ours) => return pictures(from, to, ours),
         How::Styles => styles(&whole()?)?,
         How::Names => without(&whole()?, |line| line.trim_ascii_end().ends_with(b"<!-- Pitching++ -->")),
         How::Rows => without(&whole()?, ours),
@@ -136,20 +139,19 @@ fn styles(b: &[u8]) -> Res<Vec<u8>> {
 }
 
 /// As equipment.rs puts them together: head, table, our entries, the rest, the old pictures, ours, 32 empty bytes for each.
-fn pictures(from: &Path, to: &Path) -> Res<()> {
-    const OURS: usize = 56;
+fn pictures(from: &Path, to: &Path, ours: usize) -> Res<()> {
     const ENTRY: usize = 320;
     const ICON: usize = 1 << 18;
     let mut file = BufReader::with_capacity(1 << 20, at(File::open(from), "read", from)?);
     let mut head = piece(&mut file, 48, from)?;
     let less = |at: usize, n: usize| -> Res<u32> { number(&head, at)?.checked_sub(small(n)?).ok_or_else(|| ODD.into()) };
-    let (stored, raw, count, gap) = (less(12, OURS * ICON)?, less(16, OURS * ICON)?, less(20, OURS)?, number(&head, 24)? as usize);
+    let (stored, raw, count, gap) = (less(12, ours * ICON)?, less(16, ours * ICON)?, less(20, ours)?, number(&head, 24)? as usize);
     for (at, n) in [(12, stored), (16, raw), (20, count)] { put(&mut head, at, n); }
     let count = count as usize;
     if count > 100_000 || gap > 1 << 24 { return Err(ODD.into()) }
     let mut table = piece(&mut file, count * ENTRY, from)?;
-    for entry in table.chunks_exact_mut(ENTRY) { let place = number(entry, 0x124)?.checked_sub(small(OURS * ENTRY)?).ok_or(ODD)?; put(entry, 0x124, place); }
-    piece(&mut file, OURS * ENTRY, from)?;
+    for entry in table.chunks_exact_mut(ENTRY) { let place = number(entry, 0x124)?.checked_sub(small(ours * ENTRY)?).ok_or(ODD)?; put(entry, 0x124, place); }
+    piece(&mut file, ours * ENTRY, from)?;
     let mut out = BufWriter::with_capacity(1 << 20, at(File::create(to), "write", to)?);
     for b in [&head, &table] { at(out.write_all(b), "write", to)?; }
     on(&mut file, &mut out, (gap + stored as usize) as u64, from)?;

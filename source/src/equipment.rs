@@ -12,6 +12,8 @@ use std::path::Path;
 use md5::{Digest, Md5};
 use serde::Deserialize;
 
+use crate::render;
+
 type Res<T> = Result<T, String>;
 
 pub const INVENTORY: &str = "FRONTEND/RTTS/INVENTORYDATA.XML";
@@ -27,7 +29,16 @@ pub const ORIGINALS: [(&str, u64, &str); 4] = [
     (PICTURES, 1_328_085_392, "e426c1b726063e1d61929d15d4c89520"),
 ];
 /// Free room the finished files need.
-pub const ROOM: u64 = 1_400_000_000;
+pub const ROOM: u64 = 1_500_000_000;
+/// What `told` hears in all: the game's pictures once, and so much for each picture of a piece of gear, which takes as long.
+pub const READS: u64 = 1_328_085_392 + PIECES * A_PICTURE + THE_END;
+/// What the game's list has for the slots of a career.
+const PIECES: u64 = 449;
+/// Kept back until Windows has really written the file, so that the bar never stands full too early.
+const THE_END: u64 = 200_000_000;
+const A_PICTURE: u64 = 12_000_000;
+/// Pictures made at the same time. The result is the same with any number.
+const HANDS: usize = 4;
 
 const OWN: &[u8] = include_bytes!("equipment.dat");
 /// Our item numbers begin here; the game's own items are far below.
@@ -43,6 +54,29 @@ const SLOTS: [(u32, u32); 14] = [(0, 0), (1, 1), (3, 2), (2, 3), (10, 4), (11, 5
 const NAMES: [&str; 16] = ["Bat", "Batting Gloves", "Fielding Glove", "Cleats", "Catcher Mask", "Chest Protector", "Leg Guards", "Elbow Guard",
     "Shin Guard", "Wrist Guard", "Compression Sleeve", "Bat Grip", "Eyewear", "Ritual", "Socks", "Sliding Mitt"];
 const PLAIN: u8 = 2;
+
+fn portrait(id: u32) -> String { format!("FBXMOD_EQ_{id}") }
+
+/// The pictures of the gear, drawn from the game's own models and textures: number of the piece -> picture. What can't be drawn is
+/// not in it and keeps the plain icon of its slot.
+fn portraits(game: &Path, pieces: &[u32], told: &mut dyn FnMut(u64)) -> BTreeMap<u32, Vec<u8>> {
+    let banks = render::Banks::default();
+    let next = std::sync::atomic::AtomicUsize::new(0);
+    let (done, got) = std::sync::mpsc::channel();
+    let mut out = BTreeMap::new();
+    std::thread::scope(|scope| {
+        for _ in 0..std::thread::available_parallelism().map_or(1, usize::from).min(HANDS) {
+            let (done, next, banks) = (done.clone(), &next, &banks);
+            scope.spawn(move || while let Some(id) = pieces.get(next.fetch_add(1, std::sync::atomic::Ordering::Relaxed)) {
+                let picture = render::render(game, *id, banks).ok().flatten().filter(|p| p.len() == ICON);
+                if done.send((*id, picture)).is_err() { break }
+            });
+        }
+        drop(done);
+        for (id, picture) in got { told(A_PICTURE); if let Some(picture) = picture { out.insert(id, picture); } }
+    });
+    out
+}
 
 #[derive(Deserialize)]
 struct Head { items: Vec<(u32, u8)>, named: Vec<(String, u8, String)>, icons: Vec<(u32, u8)> }
@@ -119,7 +153,7 @@ fn called(id: u32, maker: &str, name: &str) -> String {
     if maker.is_empty() || name == maker || name.starts_with(&format!("{maker} ")) { name } else { format!("{maker} {name}") }
 }
 
-fn items(gear: &Gear, list: &str, head: &Head, pictures: &BTreeSet<String>) -> Vec<Item> {
+fn items(gear: &Gear, list: &str, head: &Head, pictures: &BTreeSet<String>, drawn: &BTreeMap<u32, Vec<u8>>) -> Vec<Item> {
     let (makers, brands) = (gear.makers.iter().map(|m| (m.id, m.name.as_str())).collect::<BTreeMap<_, _>>(), brands(list));
     let rarity: BTreeMap<u32, u8> = head.items.iter().copied().collect();
     let named: BTreeMap<&str, (u8, &str)> = head.named.iter().map(|(k, r, name)| (k.as_str(), (*r, name.as_str()))).collect();
@@ -134,7 +168,7 @@ fn items(gear: &Gear, list: &str, head: &Head, pictures: &BTreeSet<String>) -> V
         let rarity = if head.icons.contains(&(slot, rarity)) { rarity } else { PLAIN };
         out.push(Item {
             id: FIRST + piece.id, slot, brand: brands.get(&maker.to_lowercase()).copied().unwrap_or(-1), style: piece.style, sock: -1,
-            name: called(piece.id, maker, &piece.name), rarity, picture: icon(slot, rarity),
+            name: called(piece.id, maker, &piece.name), rarity, picture: if drawn.contains_key(&piece.id) { portrait(piece.id) } else { icon(slot, rarity) },
         });
     }
     for (n, stem) in (0u32..).zip(pictures.iter().filter(|p| p.starts_with("RITUAL_"))) {
@@ -201,6 +235,7 @@ fn pictures(from: &Path, to: &Path, icons: &[(String, &[u8])], told: &mut dyn Fn
         sum.update(&buffer[..n]);
         out.add(&buffer[..n], to)?;
         left -= n;
+        if left % (64 << 20) < n { said(out.file.flush(), "write", to)?; said(out.file.get_ref().sync_data(), "write", to)?; }
         told(n as u64);
     }
     let mut rest = Vec::new();
@@ -212,6 +247,7 @@ fn pictures(from: &Path, to: &Path, icons: &[(String, &[u8])], told: &mut dyn Fn
     let Out { file, md5, size } = out;
     let file = said(file.into_inner().map_err(std::io::IntoInnerError::into_error), "write", to)?;
     said(file.sync_all(), "write", to)?;
+    told(THE_END);
     Ok(Made { path: PICTURES, size, md5: hex(md5) })
 }
 
@@ -246,14 +282,17 @@ fn make(game: &Path, folder: &Path, all: bool, told: &mut dyn FnMut(u64)) -> Res
     if stems.iter().filter(|s| s.starts_with("RITUAL_")).count() != RITUAL_COUNT {
         return Err(format!("Your copy of the game is not complete: files are missing in {}. Nothing was changed.", live.display()));
     }
-    let items = items(&gear, &list, &head, &stems);
+    let pieces: Vec<u32> = gear.eqlist.iter().filter(|p| p.enb != 0 && p.tier >= 0 && p.name.trim() != "OFF" && SLOTS.iter().any(|(kind, _)| *kind == p.kind)).map(|p| p.id).collect();
+    let drawn = portraits(game, &pieces, told);
+    let items = items(&gear, &list, &head, &stems, &drawn);
     for rel in [INVENTORY, PICTURES] { if let Some(up) = folder.join(rel).parent() { said(fs::create_dir_all(up), "make", up)?; } }
     let rows: String = items.iter().map(|i| format!(
         "\t\t<item brand_id=\"{}\" description={} id=\"{}\" is_new=\"0\" is_official=\"1\" name={} rarity_id=\"{}\" servoy_equipment_id=\"{}\" slot_type_id=\"{}\" sock_type_id=\"{}\" style_name=\"\" texture_name={} type_id=\"2\"/>\r\n",
         i.brand, quoted(NAMES[i.slot as usize]), i.id, quoted(&i.name), i.rarity, i.style, i.slot, i.sock, quoted(&i.picture))).collect();
     let mine: String = items.iter().filter(|_| all).map(|i| format!("\t\t<item id=\"{}\" quantity=\"1\"/>\r\n", i.id)).collect();
-    let icons: Vec<_> = head.icons.iter().zip(own[4 + length..].chunks_exact(ICON)).map(|((slot, rarity), bytes)| (icon(*slot, *rarity), bytes)).collect();
+    let mut icons: Vec<_> = head.icons.iter().zip(own[4 + length..].chunks_exact(ICON)).map(|((slot, rarity), bytes)| (icon(*slot, *rarity), bytes)).collect();
     if icons.len() != head.icons.len() { return Err("The manager's own icons are damaged.".into()) }
+    icons.extend(drawn.iter().map(|(id, bytes)| (portrait(*id), bytes.as_slice())));
     Ok(vec![
         small(INVENTORY, folder, before_end(&list, &rows)?.as_bytes())?, small(OWNED, folder, before_end(&owned, &mine)?.as_bytes())?,
         pictures(&bank, &folder.join(PICTURES), &icons, told)?,

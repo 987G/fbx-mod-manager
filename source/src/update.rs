@@ -10,7 +10,10 @@ use serde_json::{Value, json};
 
 use crate::sets::Set;
 use crate::sha256::sha256;
-use crate::{Loader, Mode, Res, at, collect, import, motions, net, read_json, write_text, zip};
+use crate::{Loader, Mode, Res, at, collect, import, motions, names, net, read_json, write_text, zip};
+
+pub(crate) static FETCHING: std::sync::Mutex<Option<(String, f32)>> = std::sync::Mutex::new(None);
+fn fetching(now: Option<(String, f32)>) { *FETCHING.lock().unwrap_or_else(std::sync::PoisonError::into_inner) = now; }
 
 const OWNER: &str = "/987G/fbx-mod-manager/";
 const PROGRAM: &str = "FBX Mod Manager.exe";
@@ -78,7 +81,7 @@ fn folder(home: &Path) -> PathBuf { home.join("update") }
 impl Loader {
     /// Why this copy does not update itself; None: it does.
     fn stays(&self) -> Option<&'static str> {
-        let own = self.info("Simulation++").is_ok_and(|info| info.version.starts_with("0.0."));
+        let own = [names::NOW, names::OLD].iter().any(|name| self.info(name).is_ok_and(|info| info.version.starts_with("0.0.")));
         if own || self.home.join("no-update.txt").exists() { return Some("This copy has a test version in it, so it doesn't update itself.") }
         None
     }
@@ -100,7 +103,11 @@ impl Loader {
         if let Some(why) = self.stays() { return Err(why.into()) }
         let all = releases()?;
         let Some((_, version, asset)) = newest(&all, "FBX-Mod-Manager-", "-") else { return Err("There is no newer version.".into()) };
-        let data = asset.fetch(LARGEST, &mut |_| {})?;
+        fetching(Some((version.clone(), 0.0)));
+        #[allow(clippy::cast_precision_loss, clippy::cast_possible_truncation)]
+        let data = asset.fetch(LARGEST, &mut |n| fetching(Some((version.clone(), (n as f64 / asset.size.max(1) as f64).min(1.0) as f32))));
+        fetching(None);
+        let data = data?;
         let place = folder(&self.home);
         if place.join("was.json").exists() { return Err("The last update is not finished yet. Start the manager again.".into()) }
         if place.exists() { at(fs::remove_dir_all(&place), "clear", &place)?; }
@@ -116,7 +123,7 @@ impl Loader {
                 at(fs::write(&target, zip::open(&data, entry)?), "write", &target)?;
             }
             let program = fs::read(new.join(PROGRAM)).unwrap_or_default();
-            let library = new.join("mods/Simulation++/native/version.dll").is_file();
+            let library = [names::OLD, names::NOW].iter().any(|name| new.join("mods").join(name).join("native/version.dll").is_file());
             if !program.starts_with(b"MZ") || !library { return Err("something is missing in it".to_string()) }
             write_text(&place.join("ready.txt"), &version)
         })();
@@ -175,6 +182,9 @@ impl Loader {
         if place.exists() { at(fs::remove_dir_all(&place), "clear", &place)?; }
         let new = place.join("new");
         at(copy_all(&kept, &new), "copy", &kept)?;
+        // an older version knows the mod by its older name only
+        let renamed = number(&version).is_some_and(|n| n < names::SINCE.to_vec());
+        if renamed { names::change(&self.home, names::NOW, names::OLD)?; *self = Loader::new(&self.home)?; }
         let _ = fs::remove_file(new.join("version.txt"));
         let _ = fs::remove_file(new.join(FRESH));
         for name in read_json::<Vec<String>>(&kept.join(FRESH)).unwrap_or_default() {
@@ -190,6 +200,7 @@ impl Loader {
             // still this version: what was taken out for the older one belongs here
             for entry in fs::read_dir(place.join("gone")).into_iter().flatten().flatten() { let _ = fs::rename(entry.path(), self.home.join("mods").join(entry.file_name())); }
             let _ = fs::remove_dir_all(&place);
+            if renamed { let _ = names::settle(&self.home); }
         })
     }
 
@@ -208,6 +219,8 @@ impl Loader {
 
     /// The new program's part, at its first start and after every one that was cut off. Returns what to say, if anything.
     pub fn update_finish(&mut self) -> Res<Option<String>> {
+        names::settle(&self.home)?;
+        *self = Loader::new(&self.home)?;
         let place = folder(&self.home);
         let new = place.join("new");
         let version = fs::read_to_string(place.join("ready.txt")).unwrap_or_default();
@@ -246,7 +259,7 @@ impl Loader {
         // a roster is never in before it is chosen: said once, or the update would seem to change nothing
         let fresh: Vec<String> = read_json(&place.join(FRESH)).unwrap_or_default();
         let roster = fresh.iter().filter_map(|name| self.info(name).ok()).find(|info| info.makes.as_deref() == Some("roster"));
-        let news = roster.map_or(String::new(), |info| format!(" New: {}. Choose them at the top of the card of Simulation++, then start a new save.", info.name));
+        let news = roster.map_or(String::new(), |info| format!(" New: {}. Choose them at the top of the card of Real Baseball Overhaul, then start a new save.", info.name));
         let known = self.mods()?;
         let to = Set { mods: was.mods.into_iter().filter(|(name, _)| known.contains(name)).collect(), ..was };
         let back = self.go(&to);

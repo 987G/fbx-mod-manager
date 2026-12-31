@@ -9,7 +9,7 @@ use crate::{Loader, Mode, Res, code, import, sum};
 /// Folder, the md5s of its code.json in every version there was, what the player is told, and that code.json itself: a mod that
 /// was switched on in a manager folder that is gone is still in the game, and nothing else knows its places.
 type Gone<'a> = (&'a str, &'a [&'a str], &'a str, &'a str);
-const GONE: [Gone; 1] = [("Stuff Counts", &["f0c20f030d575d06704e2d25df2f9e6a", "1ac68003afcd496b89db16db63842be6"], "Stuff Counts is gone: it was switched off. A new overall rating is planned as part of Simulation++.", include_str!("stuff-counts.json"))];
+const GONE: [Gone; 1] = [("Stuff Counts", &["f0c20f030d575d06704e2d25df2f9e6a", "1ac68003afcd496b89db16db63842be6"], "Stuff Counts is gone: it was switched off. A new overall rating is planned as part of Real Baseball Overhaul.", include_str!("stuff-counts.json"))];
 
 impl Loader {
     /// Takes them out of the game and the list. Returns what to tell the player; nothing when there was none.

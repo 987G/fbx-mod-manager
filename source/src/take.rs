@@ -7,7 +7,7 @@ use std::path::Path;
 use serde_json::{Value, json};
 
 use crate::sets::Set;
-use crate::{Loader, Res, at, read_json};
+use crate::{Loader, Res, at, names, read_json};
 
 /// What comes along when this folder has none of it yet. The rest of the old folder is either noted anew or not needed.
 const FOLDERS: [&str; 5] = ["music", "roster", "saves", "motions", "made"];
@@ -33,9 +33,9 @@ fn link(from: &Path, to: &Path) -> Res<()> {
 type Whole<'a> = (&'a str, &'a [&'a str], &'a [&'a str]);
 const WHOLE: [Whole; 3] = [
     ("The real pitching motions", &["PS4/ANIMATION/PITCHERSTREAM.BBS", "PS4/ANIMATION/MLBPITCHINGCORE.XBN", "FRONTEND/CREATEPLAYER/CREATEPLAYERANIMDEFNS.XML"], &["e1eb505f803f8fa3d79a271fb82e7e00", "0dae628817cd64f23e2919c95bc578ef"]),
-    ("RTTS Equipment Unlocked", &["FRONTEND/RTTS/INVENTORYDATA.XML", "FRONTEND/RTTS/INVQUANTITYDATA.XML", "PS5/LIVECONTENT/LIVE.TEX"], &["7ad0027b92b76e0c6d6cb4214ba757c3"]),
+    ("RTTS Equipment Unlocked", &["FRONTEND/RTTS/INVENTORYDATA.XML", "FRONTEND/RTTS/INVQUANTITYDATA.XML", "PS5/LIVECONTENT/LIVE.TEX"], &["7ad0027b92b76e0c6d6cb4214ba757c3", "2aed7f67ef310fbe33aaecd2b5e01803"]),
     ("Real Rosters 2027", &["FRONTEND/STATS/ROSTERS.BIN", "FRONTEND/STATS/ROSTERS_INJ.BIN", "FRONTEND/STATS/ROSTERS_LIVE.BIN", "FRONTEND/STATS/PLAYERS.BIN", "FRONTEND/STATS/PLAYERS_INJ.BIN",
-        "FRONTEND/STATS/PLAYERS_LIVE.BIN", "FRONTEND/STATS/STATS.BIN", "FRONTEND/STATS/STATS_INJ.BIN", "FRONTEND/STATS/STATS_LIVE.BIN"], &["3afe8c23e82364ce7e1769bcb6475d6b", "08023ef0f1366363163862f86042cf20"]),
+        "FRONTEND/STATS/PLAYERS_LIVE.BIN", "FRONTEND/STATS/STATS.BIN", "FRONTEND/STATS/STATS_INJ.BIN", "FRONTEND/STATS/STATS_LIVE.BIN"], &["3afe8c23e82364ce7e1769bcb6475d6b", "08023ef0f1366363163862f86042cf20", "1539ec9aaab75b3c91dbe12b97091036"]),
 ];
 
 impl Loader {
@@ -73,11 +73,12 @@ impl Loader {
         if old.program() != self.program() {
             return Err(format!("The manager in {} belongs to another FastballX folder now. Open it and press ALL OFF there.", home.display()));
         }
-        let was = old.as_now()?;
+        let was = names::known_here(&self.home, old.as_now()?);
         old.all_off()?;
         old.leave_note(); // nothing of it is in the game any more, so the note goes
         let mut said = Vec::new();
         if let Err(e) = self.bring(&home) { said.push(format!("Not everything of yours could be brought along: {e} It is all still in {}.", home.display())); }
+        if let Err(e) = names::settle(&self.home) { said.push(e); }
         let mut now = Loader::new(&self.home)?; // with the files that came along
         let known = now.mods()?;
         let missing: Vec<String> = was.mods.iter().filter(|(name, on)| **on && !known.contains(name)).map(|(name, _)| name.clone()).collect();
@@ -102,7 +103,7 @@ impl Loader {
         if !orphan { self.drop_note(); return Ok(Vec::new()) } // nothing of it is left
         self.clear_orphan()?;
         self.drop_note();
-        Ok(vec![format!("Your mods were switched on in an FBX Mod Manager folder that is gone{place}. Its Simulation++ was taken out of the game. Switch it on again here.")])
+        Ok(vec![format!("Your mods were switched on in an FBX Mod Manager folder that is gone{place}. Its Real Baseball Overhaul was taken out of the game. Switch it on again here.")])
     }
 
     /// Large files of ours are in the game, but the game's own went away with the folder they were kept in.

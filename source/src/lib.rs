@@ -24,12 +24,15 @@ mod le90;
 mod made;
 pub mod motions;
 mod music;
+pub mod names;
 mod net;
 mod other;
 mod pack;
 mod parts;
 mod picture;
 pub mod port;
+mod render;
+
 mod report;
 mod retired;
 mod roster;
@@ -203,10 +206,13 @@ fn at<T>(result: io::Result<T>, what: &str, path: &Path) -> Res<T> {
 pub fn sum(path: &Path) -> Res<String> {
     let mut file = at(File::open(path), "read", path)?;
     let (mut hash, mut buffer) = (Md5::new(), vec![0; 1 << 20]);
+    let size = at(file.metadata(), "read", path)?.len();
+    let told = motions::Told::large("Checking the game's large files", size, true);
+    let mut done = 0u64;
     loop {
         match at(file.read(&mut buffer), "read", path)? {
             0 => break,
-            n => hash.update(&buffer[..n]),
+            n => { hash.update(&buffer[..n]); done += n as u64; told.at(done); }
         }
     }
     Ok(hash.finalize().iter().map(|b| format!("{b:02x}")).collect())

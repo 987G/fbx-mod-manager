@@ -59,13 +59,16 @@ impl Back {
     }
 
     /// Something for the core alone, in line with the other changes.
-    pub fn quiet<T>(&self, work: impl FnOnce(&std::path::Path) -> Res<T>) -> Res<T> { let _turn = self.turn.lock().unwrap_or_else(PoisonError::into_inner); work(&self.home) }
+    pub fn quiet<T>(&self, work: impl FnOnce(&std::path::Path) -> Res<T>) -> Res<T> { let _asked = ps5_mods::motions::Asked::new(); let _turn = self.turn.lock().unwrap_or_else(PoisonError::into_inner); work(&self.home) }
 
     /// Ends only once no change is half done.
     pub fn finish(&self) { drop(self.turn.lock().unwrap_or_else(PoisonError::into_inner)); }
 
     pub fn logged(&self, what: &str, body: &[u8]) -> Res<Value> {
+        // everything but the looks that run beside a change says how far its large files are
+        let asked = (!["state", "running"].contains(&what)).then(ps5_mods::motions::Asked::new);
         let result = self.act(what, body);
+        drop(asked);
         if !["state", "running"].contains(&what) { port::log(&self.home, what, body, &result); }
         result
     }
@@ -129,6 +132,7 @@ impl Back {
         }
         let (running, last) = self.game(&loader);
         if songs.is_object() { let kept = self.songs.lock().unwrap_or_else(PoisonError::into_inner).clone(); if !kept.is_empty() { songs["problem"] = json!(kept); } }
+        mods.sort_by_key(|m| !m["id"].as_str().is_some_and(ps5_mods::names::is)); // the main one first, the others as they were
         Ok(json!({"mods": mods, "songs": songs, "game": {"folder": folder, "fastballx": loader.fastballx_version(), "running": running, "problem": problem, "last": last}}))
     }
 

@@ -31,11 +31,11 @@ struct Maker {
 
 const EQUIPMENT: Maker = Maker {
     kind: "equipment",
-    version: 2,
+    version: 3, // 3: pictures of the gear itself
     files: &[equipment::INVENTORY, equipment::OWNED, equipment::PICTURES],
     room: equipment::ROOM,
-    reads: 1_328_085_392,
-    what: "Making the equipment from your game's own files",
+    reads: equipment::READS,
+    what: "Making the equipment and its pictures from your game",
     data: None,
     make: |loader, _, folder, told| equipment::build(&loader.game()?, folder, true, told),
 };

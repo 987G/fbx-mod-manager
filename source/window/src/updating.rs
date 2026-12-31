@@ -2,20 +2,26 @@
 //! (update.rs); here are when it is asked, the button beside PLAY and the box in SETTINGS.
 use std::fs;
 use std::path::Path;
+use std::time::{Duration, Instant};
 
-use eframe::egui::{Rect, Ui, UiBuilder, ViewportCommand, vec2};
+use eframe::egui::{Rect, Stroke, StrokeKind, Ui, UiBuilder, ViewportCommand, pos2, vec2};
 use ps5_mods::{Loader, port};
 use serde_json::{Value, json};
 
 use crate::look::*;
 use crate::settings::Said;
-use crate::{App, Tone, text};
+use crate::{App, Page, Tone, text};
 
+/// A manager that stays open looks again after this time.
+const AGAIN: Duration = Duration::from_secs(3 * 3600);
+/// Room of the banner on HOME, with the gap below it.
+const BANNER: f32 = 84.0;
+const PAGE: &str = "https://github.com/987G/fbx-mod-manager/releases/latest";
 const FILE: &str = "updates.json";
 fn is_off(home: &Path) -> bool { fs::read(home.join(FILE)).ok().and_then(|b| serde_json::from_slice::<Value>(&b).ok()).is_some_and(|v| v["off"] == true) }
 
 #[derive(Default)]
-pub struct Updating { finished: bool, asked: bool, working: bool, ready: Option<String>, /** what the update that just ended has to say; stays until something is changed */ pub news: Option<String>, pub motions: Value, said: Said, before: Option<Option<String>> }
+pub struct Updating { finished: bool, asked: Option<Instant>, working: bool, ready: Option<String>, /** what the update that just ended has to say; stays until something is changed */ pub news: Option<String>, pub motions: Value, said: Said, before: Option<Option<String>> }
 
 impl App {
     /// The first thing at a start: whether an update still has to change the mods. Everything else waits for it.
@@ -32,10 +38,10 @@ impl App {
         false
     }
 
-    /// Once a start, beside everything else: nothing in the window waits for the internet.
+    /// At the start, and again now and then while the window stays open. Beside everything else: nothing in the window waits for the internet.
     pub fn look_for_update(&mut self) {
-        if self.upd.asked { return }
-        self.upd.asked = true;
+        if self.upd.ready.is_some() || self.upd.asked.is_some_and(|at| at.elapsed() < AGAIN) { return }
+        self.upd.asked = Some(Instant::now());
         if !is_off(&self.back.home) { self.ask_github(false); }
     }
     fn ask_github(&mut self, by_hand: bool) {
@@ -53,7 +59,7 @@ impl App {
                 Ok(v) => {
                     app.upd.ready = v["manager"].as_str().map(String::from);
                     app.upd.motions = v["motions"].clone();
-                    app.upd.said = match (&app.upd.ready, v["stays"].as_str()) { (_, Some(why)) => Said::plain(why), (Some(new), _) => Said::ok(format!("Version {new} is here. The button beside PLAY puts it in.")), _ => Said::plain("You have the newest version.") };
+                    app.upd.said = match (&app.upd.ready, v["stays"].as_str()) { (_, Some(why)) => Said::plain(why), (Some(new), _) => Said::ok(format!("Version {new} is here. UPDATE NOW on HOME puts it in.")), _ => Said::plain("You have the newest version.") };
                 }
                 Err(e) => if by_hand { app.upd.said = Said::bad(e) }, // without the internet everything else works as ever
             }
@@ -62,14 +68,51 @@ impl App {
 
     /// The button beside PLAY; returns how much room it takes.
     pub fn update_button(&mut self, ui: &mut Ui, right: f32, mid: f32) {
-        let Some(new) = self.upd.ready.clone() else { return };
+        let Some(new) = self.upd.ready.clone().filter(|_| self.update_below()) else { return };
         let on = self.free() && !self.running() && self.mot_idle();
         let place = Rect::from_min_size(eframe::egui::pos2(right - 200.0, mid - 22.0), vec2(200.0, 44.0));
         let mut inner = ui.new_child(UiBuilder::new().max_rect(place).id_salt("update"));
         let runs = self.runs.clone();
-        if wide_button(&mut inner, &runs, "update-now", &format!("UPDATE TO {new}"), Kind::Ghost, 200.0, on).on_hover_text("The manager starts again with the new version. Your mods stay switched as they are.").clicked() { self.update_now(new); }
+        if wide_button(&mut inner, &runs, "update-now", &format!("UPDATE TO {new}"), Kind::Mint, 200.0, on).on_hover_text("The manager starts again with the new version. Your mods stay switched as they are.").clicked() { self.update_now(new); }
     }
-    pub fn has_update(&self) -> bool { self.upd.ready.is_some() }
+    /// On HOME the banner has the button.
+    pub fn update_below(&self) -> bool { self.upd.ready.is_some() && self.page != Page::Home }
+
+    /// The top of HOME while a new version is on its way or ready. Gives back what is left of the page.
+    pub fn update_banner(&mut self, ui: &mut Ui, room: Rect) -> Rect {
+        let coming = port::fetching().filter(|_| self.upd.ready.is_none());
+        let Some(new) = self.upd.ready.clone().or(coming.as_ref().map(|c| c.0.clone())) else { return room };
+        let all = Rect::from_min_size(room.min, vec2(room.width(), BANNER - 14.0));
+        self.runs.panel(ui.painter(), all);
+        ui.painter().rect_stroke(all, 0.0, Stroke::new(2.0, MINT), StrokeKind::Inside);
+        crate::trial::seen(ui, "update-banner", all);
+        let narrow = all.width() < 700.0;
+        let (now, news) = (if narrow { 150.0 } else { 190.0 }, if narrow { 0.0 } else { 140.0 });
+        let left = all.left() + 18.0;
+        let wide = all.right() - left - now - news - 44.0;
+        let free = self.free() && !self.running() && self.mot_idle();
+        let under = if coming.is_some() { "Downloading. You can go on using the manager." }
+            else if self.running() { "Close the game to update." }
+            else { "One click, usually done in a few seconds. Your mods stay switched as they are." };
+        paint(ui.painter(), pos2(left, all.top() + 9.0), lay(ui, &format!("VERSION {new} IS OUT"), ty(Cut::Head, 24.0, TEXT).italic(), wide, Some(1)));
+        paint(ui.painter(), pos2(left, all.top() + 41.0), lay(ui, under, ty(Cut::Body, 15.0, white(0.76)), wide, Some(1)));
+        let runs = self.runs.clone();
+        let mut at = |x: f32, w: f32, name: &str| ui.new_child(UiBuilder::new().max_rect(Rect::from_min_size(pos2(x, all.center().y - 22.0), vec2(w, 44.0))).id_salt(name));
+        if let Some((_, done)) = coming {
+            let mut place = at(all.right() - 16.0 - now - news, now + news, "banner-bar");
+            place.add_space(4.0);
+            crate::motions::bar(&mut place, done);
+            words(&mut place, &format!("{:.0} %", done * 100.0), ty(Cut::Bold, 15.0, MINT));
+            ui.ctx().request_repaint_after(Duration::from_millis(150));
+        } else {
+            let update = wide_button(&mut at(all.right() - 13.0 - now, now, "banner-now"), &runs, "update-now", "UPDATE NOW", Kind::Mint, now, free).clicked();
+            if news > 0.0 && wide_button(&mut at(all.right() - 23.0 - now - news, news, "banner-news"), &runs, "update-news", "WHAT'S NEW", Kind::Ghost, news, true).clicked() {
+                let _ = std::process::Command::new("explorer.exe").arg(PAGE).spawn();
+            }
+            if update { self.update_now(new); }
+        }
+        Rect::from_min_max(pos2(room.left(), room.top() + BANNER), room.max)
+    }
 
     fn update_now(&mut self, new: String) { self.change_version(new, false); }
     fn change_version(&mut self, new: String, back: bool) {

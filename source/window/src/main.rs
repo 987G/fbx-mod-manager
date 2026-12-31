@@ -80,6 +80,8 @@ pub struct App {
     upd: updating::Updating,
     /// How far the large files of the change that runs are: what is done, how much of it, when it was asked last.
     large: (String, f32, Option<Instant>),
+    /// The work the bar shows, since when, and how much was done then: for the time that is left.
+    pace: Option<(String, Instant, f32)>,
     /// Asked once a start: another folder's manager that has its mods in this game.
     moved: bool,
 }
@@ -114,7 +116,7 @@ impl App {
         let (back, done) = Back::new(home.to_owned(), ctx.clone());
         let mut app = App { back, done, runs: Runs::new(ctx), smoke: smoke::Smoke::new(ctx), page: Page::Home, state: json!({"mods": [], "game": {}}), loaded: false, picked: String::new(),
             focus_row: true, top_card: true, busy: None, kept: false, news: None, notes: vec![], noted: BTreeMap::new(), asked: 0, status: ("Reading the mods …".into(), Tone::Busy), ask: None,
-            pictures: HashMap::new(), card_height: 400.0, checked: Instant::now(), checking: false, had_focus: true, home: Default::default(), mot: Default::default(), renewed: false, held: false, retired: false, moved: false, upd: Default::default(), large: Default::default(), set: Default::default(), sheet: None, sheet_height: 300.0, ros: Default::default(), mus: Default::default() };
+            pictures: HashMap::new(), card_height: 400.0, checked: Instant::now(), checking: false, had_focus: true, home: Default::default(), mot: Default::default(), renewed: false, held: false, retired: false, moved: false, upd: Default::default(), large: Default::default(), pace: None, set: Default::default(), sheet: None, sheet_height: 300.0, ros: Default::default(), mus: Default::default() };
         app.look();
         app.read_folder(true); // a first start: nothing works before the folder is known
         app
@@ -394,15 +396,28 @@ impl App {
         }
     }
 
+    /// "About 3 minutes left", once there is enough to judge by.
+    fn time_left(&self) -> String {
+        let Some((_, since, from)) = &self.pace else { return String::new() };
+        // these go file by file, so nobody knows how long all of it takes
+        if ["Checking", "Copying", "Putting"].iter().any(|w| self.large.0.starts_with(w)) { return "Please leave the manager open.".into() }
+        let (gone, done) = (since.elapsed().as_secs_f32(), self.large.1 - from);
+        if gone < 6.0 || done < 0.02 { return "This can take a few minutes. Please leave the manager open.".into() }
+        let left = gone * (1.0 - self.large.1) / done;
+        match (left / 60.0).round() as u32 { 0 => "Less than a minute left".into(), 1 => "About a minute left".into(), n => format!("About {n} minutes left") }
+    }
+
     /// While a change runs: whether files of a gigabyte are on their way. The motions have a bar of their own.
     fn watch_large(&mut self, ctx: &Context) {
-        if self.busy.is_none_or(|since| since.elapsed() < Duration::from_millis(500)) || !self.mot_idle() { self.large = Default::default(); return }
+        if self.busy.is_none_or(|since| since.elapsed() < Duration::from_millis(500)) || !self.mot_idle() { self.large = Default::default(); self.pace = None; return }
         ctx.request_repaint_after(Duration::from_millis(100));
         if self.large.2.is_some_and(|asked| asked.elapsed() < Duration::from_millis(250)) { return }
         self.large.2 = Some(Instant::now());
         self.back.beside(|me| motions::core(&me.home, "motions/progress", b"{}"), |app, got| if let (Some(Ok(v)), true) = (got, app.busy.is_some()) {
+            let was = app.large.1;
             app.large.0 = text(&v, "step").into();
             app.large.1 = v["done"].as_f64().unwrap_or(0.0).clamp(0.0, 1.0) as f32;
+            if app.pace.as_ref().is_none_or(|(what, ..)| *what != app.large.0 || app.large.1 < was) { app.pace = Some((app.large.0.clone(), Instant::now(), app.large.1)); }
         });
     }
 
@@ -410,20 +425,32 @@ impl App {
         let narrow = ui.max_rect().width() < 760.0;
         let play = vec2(if narrow { 170.0 } else { 230.0 }, 64.0);
         let t = ty(Cut::Body, 19.0, if self.status.1 == Tone::Error { WARN } else { TEXT }).line(1.3);
-        let wide = ui.max_rect().width() - 2.0 * gut - play.x - 40.0 - if self.has_update() { 214.0 } else { 0.0 };
+        let wide = ui.max_rect().width() - 2.0 * gut - play.x - 40.0 - if self.update_below() { 214.0 } else { 0.0 };
         self.watch_large(ui.ctx());
-        let doing = if self.large.0.is_empty() { self.status.0.clone() } else { format!("{} … {:.0} %", self.large.0, self.large.1 * 100.0) };
-        let words = lay(ui, &doing, t, wide - 20.0, Some(8));
-        let h = words.size().y.max(play.y) + 22.0;
+        // large work has a bar of its own here, where it is seen on every page
+        let working = !self.large.0.is_empty();
+        let doing = if working { self.large.0.clone() } else { self.status.0.clone() };
+        let words = lay(ui, &doing, t, wide - if working { 90.0 } else { 20.0 }, Some(8));
+        let tall = words.size().y + if working { 42.0 } else { 0.0 };
+        let h = tall.max(play.y) + 22.0;
         egui::Panel::bottom("bar").exact_size(h).show_separator_line(false).frame(egui::Frame::NONE.fill(Color32::from_rgba_unmultiplied(0, 6, 9, 232))).show(ui, |ui| {
             let full = ui.max_rect();
             ui.painter().hline(full.x_range(), full.top(), Stroke::new(1.0, teal_line()));
-            if !self.large.0.is_empty() { ui.painter().rect_filled(Rect::from_min_size(full.min, vec2(full.width() * self.large.1, 4.0)), 0.0, MINT); }
             let mid = full.center().y;
             let beat = if self.status.1 == Tone::Busy { ui.ctx().request_repaint_after(Duration::from_millis(60)); 0.35 + 0.65 * (ui.input(|i| i.time) * 3.14).cos().abs() as f32 } else { 1.0 };
-            let first = mid - words.size().y / 2.0 + 12.0;
+            let top = mid - tall / 2.0;
+            let first = top + 12.0;
             ui.painter().circle_filled(pos2(full.left() + gut + 5.0, first), 5.0, if self.status.1 == Tone::Error { WARN } else { MINT }.gamma_multiply(beat));
-            paint(ui.painter(), pos2(full.left() + gut + 20.0, mid - words.size().y / 2.0 + 1.0), words.clone());
+            paint(ui.painter(), pos2(full.left() + gut + 20.0, top + 1.0), words.clone());
+            if working {
+                let track = Rect::from_min_size(pos2(full.left() + gut, top + words.size().y + 7.0), vec2(wide.max(80.0), 12.0));
+                ui.painter().rect_filled(track, 6.0, white(0.12));
+                ui.painter().rect_filled(Rect::from_min_size(track.min, vec2((track.width() * self.large.1).max(12.0), 12.0)), 6.0, MINT);
+                let percent = lay(ui, &format!("{:.0} %", self.large.1 * 100.0), ty(Cut::Bold, 19.0, MINT), 80.0, Some(1));
+                paint(ui.painter(), pos2(track.right() - percent.size().x, top + 1.0), percent);
+                paint(ui.painter(), pos2(track.left(), track.bottom() + 3.0), lay(ui, &self.time_left(), ty(Cut::Body, 14.0, dim()), track.width(), Some(1)));
+                trial::seen(ui, "progress", track);
+            }
             let on = self.free() && !self.running();
             let rect = Rect::from_min_size(pos2(full.right() - gut - play.x, mid - play.y / 2.0), play);
             let r = ui.interact(rect, Id::unique("play"), if on { Sense::click() } else { Sense::hover() });
@@ -567,6 +594,7 @@ fn run(home: &Path) -> Res<()> {
         return Err("FBX Mod Manager is open already. Close its other window first.".into());
     };
     write!(first, "{}", std::process::id()).map_err(|e| e.to_string())?;
+    let _ = ps5_mods::names::settle(home); // the step that finishes an update tries again, and says what is wrong
     port::start(home);
     apart::first(home);
     let size = first_size();

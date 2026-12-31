@@ -50,8 +50,13 @@ pub const SUB: Type = ty(Cut::Bold, 19.0, TEAL_HI).italic();
 pub const NOTE: Type = ty(Cut::Body, 15.0, TEXT).line(1.35);
 pub const ABOUT: Type = ty(Cut::Body, 13.0, TEXT).line(1.35);
 
+/// The height of the row of the main mod, Real Baseball Overhaul: it is what most people come for.
+const MAIN: f32 = 116.0;
+fn is_main(m: &Value) -> bool { ps5_mods::names::is(text(m, "id")) }
+
 impl App {
     pub fn home_page(&mut self, ui: &mut Ui, room: Rect) {
+        let room = self.update_banner(ui, room);
         let stacked = room.width() < 830.0;
         if !stacked {
             let below = self.facts(ui, room, 4);
@@ -104,7 +109,8 @@ impl App {
         let warned = (!problem.is_empty()).then(|| lay(ui, &problem, ty(Cut::Body, 15.0, WARN).line(1.35), room.width() - 51.0, None));
         let extra = warned.as_ref().map_or(0.0, |g| g.size().y + 26.0);
         let (head, foot) = (53.0, 32.0 + self.buttons_height(ui, room.width()));
-        let rows = if mods.is_empty() { 60.0 } else { mods.len() as f32 * 78.0 - 6.0 + 20.0 };
+        let main = mods.first().is_some_and(is_main);
+        let rows = if mods.is_empty() { 60.0 } else { mods.len() as f32 * 78.0 - 6.0 + 20.0 + if main { MAIN - 72.0 } else { 0.0 } + if main && mods.len() > 1 { 30.0 } else { 0.0 } };
         let shown = if whole { rows } else { rows.min(room.height() - head - extra - foot).max(90.0) };
         let all = Rect::from_min_size(room.min, vec2(room.width(), head + extra + shown + foot));
         self.runs.panel(ui.painter(), all);
@@ -125,7 +131,13 @@ impl App {
                 ui.spacing_mut().item_spacing.y = 6.0;
                 ui.add_space(10.0);
                 if mods.is_empty() && self.loaded { ui.horizontal(|ui| { ui.add_space(20.0); words(ui, "No mods in the mods folder.", ty(Cut::Bold, 17.0, dim())); }); }
-                for (n, m) in mods.iter().enumerate() { if let Some(a) = self.row(ui, n, m, mods.len()) { act = Some(a); } }
+                for (n, m) in mods.iter().enumerate() {
+                    if n == 1 && main {
+                        let (place, _) = ui.allocate_exact_size(vec2(ui.available_width(), 24.0), Sense::hover());
+                        paint(ui.painter(), place.min + vec2(12.0, 4.0), lay(ui, "MORE MODS", ty(Cut::Bold, 14.0, dim()).spaced(0.08), place.width() - 24.0, Some(1)));
+                    }
+                    if let Some(a) = self.row(ui, n, m, mods.len()) { act = Some(a); }
+                }
             });
             self.home.list_more = out.content_size.y - out.state.clamped_offset().y - out.inner_rect.height() > 8.0;
         });
@@ -165,33 +177,43 @@ impl App {
     fn row(&mut self, ui: &mut Ui, n: usize, m: &Value, count: usize) -> Option<Act> {
         let id = text(m, "id").to_string();
         let (on, lit) = (text(m, "mode") != "off", self.picked == id);
-        let (place, _) = ui.allocate_exact_size(vec2(ui.available_width(), 72.0), Sense::hover());
+        let big = is_main(m);
+        let high = if big { MAIN } else { 72.0 };
+        let (place, _) = ui.allocate_exact_size(vec2(ui.available_width(), high), Sense::hover());
         let rect = Rect::from_min_max(place.min + vec2(10.0, 0.0), place.max - vec2(10.0, 0.0));
         let r = ui.interact(rect, Id::unique(("row", &id)), Sense::click());
         if lit && self.focus_row { r.request_focus(); ui.scroll_to_rect(rect.expand(10.0), None); }
         let p = ui.painter();
-        if lit { self.runs.focus(p, rect, 0.0) } else {
+        if lit { self.runs.focus(p, rect, 0.0) } else if big {
+            p.rect(rect, 0.0, if r.hovered() { Color32::from_rgba_unmultiplied(14, 66, 68, 240) } else { Color32::from_rgba_unmultiplied(9, 47, 52, 235) }, Stroke::new(1.5, MINT), StrokeKind::Inside);
+        } else {
             p.rect(rect, 0.0, if r.hovered() { Color32::from_rgba_unmultiplied(30, 46, 50, 235) } else { Color32::from_rgba_unmultiplied(16, 20, 22, 219) }, Stroke::new(1.0, if r.hovered() { white(0.25) } else { line() }), StrokeKind::Inside);
         }
-        p.rect_filled(Rect::from_min_size(rect.min, vec2(4.0, 72.0)), 0.0, match (on, lit) { (true, true) => Color32::from_rgb(0x0d, 0x6b, 0x57), (true, false) => MINT, _ => white(0.1) });
+        p.rect_filled(Rect::from_min_size(rect.min, vec2(4.0, high)), 0.0, match (on, lit) { (true, true) => Color32::from_rgb(0x0d, 0x6b, 0x57), (true, false) => MINT, _ => white(0.1) });
         ring(ui, &r, 0.0);
-        let art = Rect::from_min_size(rect.min + vec2(10.0, 4.0), vec2(64.0, 64.0));
+        let side = if big { 88.0 } else { 64.0 };
+        let art = Rect::from_min_size(rect.min + vec2(10.0, (high - side) / 2.0), vec2(side, side));
         if let Some(Some(pic)) = self.pictures.get(&id) {
             let s = pic.whole.resolution_vec2();
             let (u, v) = ((1.0 - (s.y / s.x).min(1.0)) / 2.0, (1.0 - (s.x / s.y).min(1.0)) / 2.0);
             p.image(pic.whole.id(), art, Rect::from_min_max(pos2(u, v), pos2(1.0 - u, 1.0 - v)), Color32::WHITE);
         } else {
-            p.rect_filled(art, 3.0, Color32::from_rgb(9, 47, 52));
-            middle(ui, art, &initials(text(m, "name")), ty(Cut::Head, 24.0, if lit { TEXT } else { dim() }).italic());
+            p.rect_filled(art, 3.0, if big { Color32::from_rgb(4, 26, 30) } else { Color32::from_rgb(9, 47, 52) });
+            middle(ui, art, if big { "RBO".to_string() } else { initials(text(m, "name")) }.as_str(), ty(Cut::Head, if big { 32.0 } else { 24.0 }, if lit { TEXT } else { dim() }).italic());
         }
         let toggle = Rect::from_min_size(pos2(rect.right() - 86.0, rect.center().y - 16.0), vec2(74.0, 32.0));
         let (x, wide) = (art.right() + 12.0, toggle.left() - art.right() - 24.0);
         let ink = if lit { INK } else { TEXT };
-        paint(ui.painter(), pos2(x, rect.top() + 5.0), lay(ui, &text(m, "name").to_uppercase(), ty(Cut::Head, 20.0, ink).spaced(0.01), wide, Some(1)));
-        let about = lay(ui, text(m, "description"), ty(Cut::Body, 14.0, if lit { Color32::from_rgba_unmultiplied(4, 18, 15, 217) } else { white(0.78) }), wide, Some(1));
+        let title = text(m, "name").to_uppercase();
+        // the main one as large as its place allows, never cut off
+        let size = if big { [28.0, 25.0, 22.0].into_iter().find(|s| !lay(ui, &title, ty(Cut::Head, *s, ink).spaced(0.01), wide, Some(1)).elided).unwrap_or(20.0) } else { 20.0 };
+        paint(ui.painter(), pos2(x, rect.top() + if big { 9.0 + (28.0 - size) / 2.0 } else { 5.0 }), lay(ui, &title, ty(Cut::Head, size, ink).spaced(0.01), wide, Some(1)));
+        let whole = text(m, "description");
+        let short = if big { whole.split_inclusive(". ").next().unwrap_or(whole).trim_end() } else { whole }; // the card says the rest
+        let about = lay(ui, short, ty(Cut::Body, 14.0, if lit { Color32::from_rgba_unmultiplied(4, 18, 15, 217) } else { white(0.78) }), wide, Some(if big { 2 } else { 1 }));
         let cut = about.elided;
-        paint(ui.painter(), pos2(x, rect.top() + 28.0), about);
-        let mut at = pos2(x, rect.top() + 48.0);
+        paint(ui.painter(), pos2(x, rect.top() + if big { 44.0 } else { 28.0 }), about);
+        let mut at = pos2(x, rect.top() + high - if big { 30.0 } else { 24.0 });
         if ["partly", "foreign"].contains(&text(m, "mode")) {
             at.x += 5.0 + tag(ui, at, flag(m), WARN, if lit { Color32::TRANSPARENT } else { WARN }, if lit { Color32::from_rgba_unmultiplied(4, 18, 15, 209) } else { Color32::TRANSPARENT });
         }
@@ -384,9 +406,7 @@ impl App {
         let go = 160.0f32;
         let beside = full - flag_wide - go - 24.0;
         let version = ty(Cut::Bold, 14.0, dim());
-        // beside the manager's own number a second one of ours only confuses; a problem report still has it
-        let numbered = !has_parts(m);
-        let version_wide = if numbered { lay(ui, text(m, "version"), version, f32::INFINITY, None).size().x + 18.0 } else { 0.0 };
+        let version_wide = lay(ui, text(m, "version"), version, f32::INFINITY, None).size().x + 18.0;
         let below = beside < 170.0;
         let name_wide = if below { full } else { beside };
         let name = lay(ui, &text(m, "name").to_uppercase(), ty(Cut::Head, size, TEXT).italic().line(1.0), name_wide - version_wide - 12.0, None);
@@ -397,10 +417,8 @@ impl App {
         let last_mid = mid + name.size().y / 2.0 - size / 2.0;
         paint(ui.painter(), pos2(rect.left(), mid - name.size().y / 2.0 + size * 0.055), name);
         let pin = Rect::from_min_size(pos2(rect.left() + last + 14.0, last_mid - 10.5), vec2(version_wide, 21.0));
-        if numbered {
-            ui.painter().rect_stroke(pin, 10.5, Stroke::new(1.5, white(0.28)), StrokeKind::Inside);
-            middle(ui, pin, text(m, "version"), version);
-        }
+        ui.painter().rect_stroke(pin, 10.5, Stroke::new(1.5, white(0.28)), StrokeKind::Inside);
+        middle(ui, pin, text(m, "version"), version);
         let mid = if below { rect.bottom() - 22.0 } else { mid };
         let left = if below { rect.left() } else { rect.right() - go - 10.0 - flag_wide };
         let badge = Rect::from_min_size(pos2(left, mid - 13.0), vec2(flag_wide, 26.0));

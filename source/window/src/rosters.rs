@@ -405,8 +405,8 @@ impl App {
             });
             ui.add_space(8.0);
         }
-        if self.mods().iter().any(|m| text(m, "name").starts_with("Simulation++")) {
-            hint(ui, if p.pos == "P" { "With Simulation++, a real pitcher's speed, break and pitches come from real life. Ratings you change count on top of the MLB numbers." } else { "With Simulation++, real players start from their MLB numbers. A higher rating counts on top of them." }, dim());
+        if self.mods().iter().any(|m| ps5_mods::names::is(text(m, "id"))) {
+            hint(ui, if p.pos == "P" { "With Real Baseball Overhaul, a real pitcher's speed, break and pitches come from real life. Ratings you change count on top of the MLB numbers." } else { "With Real Baseball Overhaul, real players start from their MLB numbers. A higher rating counts on top of them." }, dim());
         }
         hint(ui, if save { "The overall in the save stays as it is until the game works it out again." } else { "The game works out the overall itself from the ratings when it loads a roster." }, dim());
         if enter && self.busy.is_none() { self.save_player(p, d); }
@@ -451,7 +451,7 @@ impl App {
         }
         if values.is_empty() { self.ros.said = Said::plain("Nothing was changed."); return }
         if values.contains_key("FIRST_NAME") || values.contains_key("LAST_NAME") {
-            let words = format!("Simulation++ knows real players by their name. If {} gets another one, the real pitches and the real swing are lost.", p.name());
+            let words = format!("Real Baseball Overhaul knows real players by their name. If {} gets another one, the real pitches and the real swing are lost.", p.name());
             self.ask("Change the name?", words, "CHANGE THE NAME", move |app, yes| if yes { app.send_player(p, d, values) });
         } else { self.send_player(p, d, values); }
     }

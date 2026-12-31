@@ -1,6 +1,6 @@
 # What's in it
 
-FBX Mod Manager 0.6.13, a public beta, for FastballX 0.1.0 or 0.1.1 and game update 01.018.000.
+FBX Mod Manager 0.7.0, a public beta, for FastballX 0.1.0 or 0.1.1 and game update 01.018.000.
 
 ## The manager
 
@@ -9,13 +9,13 @@ FBX Mod Manager 0.6.13, a public beta, for FastballX 0.1.0 or 0.1.1 and game upd
 - Picture (SETTINGS): the resolution, the same setting as in FastballX, and V-Sync against tearing, off at first. V-Sync can make the picture a little later, which you notice when hitting; set FastballX's frame rate limit to "display" with it (F1 in the game).
 - Backs up your saves before the first game with other mods, and whenever you want. It can put a backup back.
 - ROSTERS: change players for the saves you start from now on.
-- REAL PITCHING MOTIONS (new), on the card of Simulation++: with the second download, about 720 major league pitchers move the way MLB's 3D tracking saw them move, and about 500 more get their real arm angle, release point and extension. The manager builds the motions from your game's own files; ALL OFF brings those back. Franchises and careers you save with the real motions remember them. With Simulation++ off or removed, those pitchers, and that can be most of the league, throw with a standard windup until you switch it on again.
+- REAL PITCHING MOTIONS (new), on the card of Real Baseball Overhaul: with the second download, about 720 major league pitchers move the way MLB's 3D tracking saw them move, and about 500 more get their real arm angle, release point and extension. The manager builds the motions from your game's own files; ALL OFF brings those back. Franchises and careers you save with the real motions remember them. With Real Baseball Overhaul off or removed, those pitchers, and that can be most of the league, throw with a standard windup until you switch it on again.
 - ADD A ROSTER (new): bring a roster you have as files, also from the Switch version of the game. It is checked first, and nothing is changed when it doesn't fit.
 - ROSTERS, in a running save (new): change players in a save you already play, and give a Road to the Show career tokens. Try it on a save you can spare first.
 - Add mods from a zip, share your own as a zip, and keep sets of mods to switch between.
 - REPORT A PROBLEM makes a zip with the logs for you to send. Nothing is uploaded by itself.
 
-## Simulation++ 0.1.6 Beta
+## Real Baseball Overhaul (RBO) 0.1.6 Beta
 
 This is a beta: it is early, and things will change. Each part has its own switch.
 
@@ -71,8 +71,8 @@ The walk-up songs are tested best. A song lasts as long as the game's own music 
 | Mod | What it does |
 |---|---|
 | Equipment+ 1.1 | Pitchers wear their sleeve and wrist guards on the mound, batters and runners keep their wrist guards on |
-| Longer Leash 1.0 | A starter who is pitching well may also stay in for the 8th and 9th innings |
-| RTTS Equipment Unlocked 1.0 | Every piece of Road to the Show equipment is unlocked, in every career. Made on your PC from your own game |
+| Longer Leash 1.0 | A starter who's pitching well can stay in for the 8th and 9th innings. Good for Road to the Show, where you usually get pulled before that unless you have a no-hitter going |
+| RTTS Equipment Unlocked 1.1 | Every piece of Road to the Show equipment is unlocked, in every career. Made on your PC from your own game |
 
 ## Not in it
 

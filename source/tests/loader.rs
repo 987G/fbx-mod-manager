@@ -6,7 +6,7 @@ use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 use std::time::{Duration, SystemTime};
 
-use ps5_mods::{Game, Loader, Mode};
+use ps5_mods::{Game, Loader, Mode, names};
 
 type Snap = BTreeMap<PathBuf, (Vec<u8>, SystemTime)>;
 
@@ -1959,8 +1959,9 @@ fn moving_in_from_the_old_folder() {
     fs::write(r.0.join("home two/mods").join(SIM).join("native/version.dll"), "newer library").unwrap();
     assert!(new.other_manager()["home"].as_str().unwrap().ends_with("home"));
     assert!(new.take_over().unwrap().is_empty());
-    let new = r.second();
-    assert_eq!((new.mode("mine"), new.mode(SIM), on(&new)), (Ok(Mode::On), Ok(Mode::On), before), "the same mods with the same switches");
+    let on = |l: &Loader| l.show_parts(names::NOW).unwrap().unwrap().1.into_iter().filter(|p| p.part.ready && p.on).map(|p| p.part.id).collect::<Vec<_>>();
+    let new = Loader::new(&r.0.join("home two")).unwrap();
+    assert_eq!((new.mode("mine"), new.mode(names::NOW), on(&new)), (Ok(Mode::On), Ok(Mode::On), before), "the same mods with the same switches, under the new name");
     assert_eq!((fs::read(r.file("Y")).unwrap(), fs::read(r.fbx("version.dll")).unwrap()), (y, b"newer library".to_vec()));
     assert!(r.note().contains("home two") && new.other_manager()["home"].is_null());
     assert!(new.sets().unwrap().contains_key("mine") && r.0.join("home two/music/songs/a.mp3").exists() && r.0.join("home/music/songs/a.mp3").exists());
@@ -2086,4 +2087,65 @@ fn code_does_not_come_back_unasked() {
     r.build(&program(), 5);
     fs::remove_dir_all(r.0.join("home/mods/c3")).unwrap();
     assert_eq!(r.loader().code_again(), Ok(vec![]));
+}
+
+// ---- Simulation++ is called Real Baseball Overhaul
+
+#[test]
+fn the_new_name() {
+    let r = Rig::sim("newname");
+    let home = r.0.join("home");
+    let on = |name: &str| r.loader().show_parts(name).unwrap().unwrap().1.into_iter().map(|p| (p.part.id, p.on)).collect::<Vec<_>>();
+    let one = r.loader().show_parts(SIM).unwrap().unwrap().1.into_iter().rev().find(|p| p.part.ready).unwrap().part.id;
+    r.loader().install(SIM).unwrap();
+    r.loader().set_parts(SIM, &[(one, false)].into()).unwrap();
+    r.loader().save_set("mine").unwrap();
+    let (parts, set, dll) = (on(SIM), r.loader().sets().unwrap()["mine"].clone(), fs::read(r.fbx("version.dll")).unwrap());
+    let state = || fs::read_to_string(home.join("state.json")).unwrap();
+    let right = || {
+        let (now, l) = (r.loader().sets().unwrap()["mine"].clone(), r.loader());
+        assert!(!home.join("mods").join(SIM).exists() && !state().contains(SIM));
+        assert_eq!((l.mode(names::NOW), on(names::NOW), fs::read(r.fbx("version.dll")).unwrap()), (Ok(Mode::On), parts.clone(), dll.clone()));
+        assert_eq!((now.mods.get(names::NOW), now.parts.get(names::NOW), now.mods.get(SIM)), (set.mods.get(SIM), set.parts.get(SIM), None));
+    };
+    names::settle(&home).unwrap();
+    right();
+    names::settle(&home).unwrap(); // the next start
+    right();
+    // cut off after the folder: the notes still have the old name
+    let (new, old) = (state(), state().replace(names::NOW, SIM));
+    fs::write(home.join("state.json"), &old).unwrap();
+    names::settle(&home).unwrap();
+    assert_eq!(state(), new);
+    right();
+    // the switches still work, and everything goes out again
+    r.loader().uninstall(names::NOW).unwrap();
+    assert!(!r.fbx("version.dll").exists());
+    r.loader().use_set("mine").unwrap();
+    right();
+}
+
+#[test]
+fn the_new_name_over_an_older_folder() {
+    let r = Rig::sim("nameover");
+    let home = r.0.join("home");
+    r.loader().install(SIM).unwrap();
+    names::settle(&home).unwrap();
+    // the next version is unzipped over it: its folder has the old name, as in every package
+    let (from, to) = (home.join("mods").join(names::NOW), home.join("mods").join(SIM));
+    fs::create_dir_all(to.join("native")).unwrap();
+    let doc = fs::read_to_string(from.join("mod.json")).unwrap();
+    fs::write(to.join("mod.json"), doc.replacen("1.0", "1.1", 1)).unwrap();
+    fs::write(to.join("native/version.dll"), "one point one").unwrap();
+    names::settle(&home).unwrap();
+    assert!(!to.exists() && fs::read(from.join("native/version.dll")).unwrap() == b"one point one");
+    assert_eq!(r.loader().mods().unwrap().iter().filter(|m| names::is(m)).count(), 1);
+    // a version of ours that is not public keeps its folder
+    let r = Rig::sim("nameown");
+    let home = r.0.join("home");
+    let path = home.join("mods").join(SIM).join("mod.json");
+    let doc = fs::read_to_string(&path).unwrap();
+    fs::write(&path, doc.replacen("\"1.0\"", "\"0.0.9\"", 1)).unwrap();
+    names::settle(&home).unwrap();
+    assert!(path.exists() && !home.join("mods").join(names::NOW).exists());
 }

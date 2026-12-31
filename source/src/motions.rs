@@ -109,11 +109,32 @@ pub(crate) fn step(what: &str, done: f64) {
     *STEP.lock().unwrap_or_else(PoisonError::into_inner) = (what.to_string(), done);
 }
 
-/// Copies a file. A large one tells how far it is, when somebody has said before what is being done.
+thread_local! { static ASKED: std::cell::Cell<bool> = const { std::cell::Cell::new(false) }; }
+/// While it lives, large files that this thread reads or copies tell how far they are. For what the player asked for: the
+/// looks that run beside it say nothing.
+pub struct Asked(bool);
+impl Asked { #[allow(clippy::new_without_default)] pub fn new() -> Self { Asked(ASKED.replace(true)) } }
+impl Drop for Asked { fn drop(&mut self) { ASKED.set(self.0); if !self.0 { step("", 0.0); } } }
+
+/// The progress of one large file. What was said before stands there again afterwards.
+pub(crate) struct Told { what: String, size: u64, before: Option<(String, f64)> }
+impl Told {
+    /// `own`: these words even when somebody has said what is being done.
+    pub fn large(words: &str, size: u64, own: bool) -> Self {
+        let before = progress();
+        let on = size >= 64 << 20 && (ASKED.get() || !own && !before.0.is_empty());
+        Told { what: if own || before.0.is_empty() { words.into() } else { before.0.clone() }, size, before: on.then_some(before) }
+    }
+    #[allow(clippy::cast_precision_loss)]
+    pub fn at(&self, done: u64) { if self.before.is_some() { step(&self.what, done as f64 / self.size.max(1) as f64); } }
+}
+impl Drop for Told { fn drop(&mut self) { if let Some((what, done)) = self.before.take() { step(&what, done); } } }
+
+/// Copies a file. A large one tells how far it is.
 pub(crate) fn copy(from: &Path, to: &Path) -> Res<()> {
     let size = at(fs::metadata(from), "read", from)?.len();
-    let what = progress().0;
-    if size < 64 << 20 || what.is_empty() {
+    let told = Told::large("Copying large files", size, false);
+    if told.before.is_none() {
         return at(fs::copy(from, to), "write", to).map(|_| ());
     }
     let (mut from_file, mut to_file) = (at(File::open(from), "read", from)?, at(File::create(to), "write", to)?);
@@ -123,8 +144,9 @@ pub(crate) fn copy(from: &Path, to: &Path) -> Res<()> {
         if n == 0 { return Ok(()) }
         at(to_file.write_all(&buffer[..n]), "write", to)?;
         done += n as u64;
-        #[allow(clippy::cast_precision_loss)]
-        step(&what, done as f64 / size.max(1) as f64);
+        // down to the disk piece by piece: else the bar runs ahead and then stands still
+        if done % (64 << 20) < n as u64 { at(to_file.sync_data(), "write", to)?; }
+        told.at(done);
     }
 }
 
@@ -132,6 +154,20 @@ pub(crate) fn copy(from: &Path, to: &Path) -> Res<()> {
 pub(crate) struct Quiet;
 impl Drop for Quiet {
     fn drop(&mut self) { step("", 0.0); }
+}
+
+#[cfg(test)]
+mod progress_tests {
+    use super::*;
+    #[test]
+    fn a_large_file_tells_only_when_asked_for() {
+        assert!(Told::large("a", 1 << 30, true).before.is_none(), "a look beside the work says nothing");
+        let _asked = Asked::new();
+        assert!(Told::large("a", 5, true).before.is_none(), "small files say nothing");
+        assert!(Told::large("a", 1 << 30, true).before.is_some());
+        drop(Asked::new());
+        assert!(ASKED.get(), "an inner one does not end the outer one");
+    }
 }
 
 /// Whether a file is a pack, by its first bytes.

@@ -16,7 +16,7 @@ and Rust's standard library (MIT or Apache-2.0, Copyright (c) The Rust Project C
 
 ## Fastball
 
-Simulation++ grew out of our mods for [Fastball](https://github.com/sam110411/fastball) (MIT License, Copyright (c) 2026 samuel) and holds some of its code.
+Real Baseball Overhaul (Simulation++ until 0.6.13) grew out of our mods for [Fastball](https://github.com/sam110411/fastball) (MIT License, Copyright (c) 2026 samuel) and holds some of its code.
 
 ## dr_mp3 (in Music+)
 

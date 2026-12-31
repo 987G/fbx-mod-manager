@@ -47,7 +47,7 @@ impl App {
         // what a start still has to say stands in the queue before this, and one thing after it
         self.back.call("running", json!({}), Box::new(|app, _| app.back.call("running", json!({}), Box::new(|app, _| {
             if !app.may_offer() { app.mot.offered = false; return } // the next look tries again
-            app.ask("Get the real pitching motions too?", "About 720 big league pitchers then move the way they do in real life. It is a download of 120 MB, needs about 2 GB of free space and takes a minute or two.\n\nFranchises and careers you save with them need Simulation++ on. Without it, those pitchers throw with a standard windup.", "DOWNLOAD THEM", |app, yes| {
+            app.ask("Get the real pitching motions too?", "About 720 big league pitchers then move the way they do in real life. It is a download of 120 MB, needs about 2 GB of free space and takes a minute or two.\n\nFranchises and careers you save with them need Real Baseball Overhaul on. Without it, those pitchers throw with a standard windup.", "DOWNLOAD THEM", |app, yes| {
                 let _ = std::fs::write(app.back.home.join(OFFERED), json!({"yes": yes}).to_string());
                 if yes { app.get_motions(); }
             });
@@ -74,14 +74,14 @@ impl App {
             app.mot.problem = got.as_ref().err().cloned().unwrap_or_default(); // stands in the box until the next try
             app.end(move |app| match got {
                 Ok(_) if app.motions()["state"] == "in" => ("The real pitching motions are in the game.".into(), Tone::Plain),
-                Ok(_) => ("The real pitching motions are ready. They go into the game with Simulation++ and its part Deliveries.".into(), Tone::Plain),
+                Ok(_) => ("The real pitching motions are ready. They go into the game with Real Baseball Overhaul and its part Deliveries.".into(), Tone::Plain),
                 Err(e) => (e, Tone::Error),
             });
         }));
     }
 
     fn remove_motions(&mut self) {
-        self.confirm("REMOVE THE MOTIONS?", "Your game gets its own animation files back, and the space is free again. Pitchers in franchises and careers you saved with the motions throw with the game's own deliveries again, as long as Simulation++ is on. To have the motions back, you need the downloaded file.", "REMOVE", |app, yes| if yes {
+        self.confirm("REMOVE THE MOTIONS?", "Your game gets its own animation files back, and the space is free again. Pitchers in franchises and careers you saved with the motions throw with the game's own deliveries again, as long as Real Baseball Overhaul is on. To have the motions back, you need the downloaded file.", "REMOVE", |app, yes| if yes {
             app.job("motions/remove", json!({}), "Putting the game's own animation files back …".into(), |_, _| ("The game has its own pitching motions again.".into(), Tone::Plain));
         });
     }
@@ -97,8 +97,9 @@ impl App {
         self.back.beside(|me| core(&me.home, "motions/progress", b"{}"), |app, got| if let Some(run) = &mut app.mot.run {
             run.waiting = false;
             if let Some(Ok(v)) = got {
-                if !text(&v, "step").is_empty() { run.step = text(&v, "step").into(); }
-                run.done = run.done.max(v["done"].as_f64().unwrap_or(0.0) as f32).min(1.0);
+                let done = v["done"].as_f64().unwrap_or(0.0).clamp(0.0, 1.0) as f32;
+                // the bar begins anew with every step, so it never stands full while there is still work
+                if !text(&v, "step").is_empty() { (run.step, run.done) = (text(&v, "step").into(), done); }
             }
         });
     }
@@ -127,8 +128,8 @@ impl App {
             let size = v["bytes"].as_u64().filter(|n| *n > 0);
             match state {
                 "in" => about(ui, "Pitchers throw with their own windup, arm angle and release. ALL OFF gives your game its own files back."),
-                "there" => about(ui, "They are ready, but not in the game. Switch Simulation++ and its part Deliveries on to use them."),
-                _ => about(ui, "Pitchers throw with their own windup, arm angle and release. They are a separate download of 120 MB. The manager builds the motions on your PC from your game's own files, and needs about 2 GB of free space for it. Franchises and careers you save with them remember them: with Simulation++ off, those pitchers throw with a standard windup until you switch it on again."),
+                "there" => about(ui, "They are ready, but not in the game. Switch Real Baseball Overhaul and its part Deliveries on to use them."),
+                _ => about(ui, "Pitchers throw with their own windup, arm angle and release. They are a separate download of 120 MB. The manager builds the motions on your PC from your game's own files, and needs about 2 GB of free space for it. Franchises and careers you save with them remember them: with Real Baseball Overhaul off, those pitchers throw with a standard windup until you switch it on again."),
             }
             if problem.is_empty() && self.newer_motions() { ui.add_space(8.0); words(ui, "There are newer ones.", NOTE.color(MINT)); }
             if !problem.is_empty() { ui.add_space(8.0); words(ui, &problem, NOTE.color(WARN)); }
@@ -155,7 +156,7 @@ impl App {
     }
 }
 
-fn bar(ui: &mut Ui, done: f32) {
+pub fn bar(ui: &mut Ui, done: f32) {
     let (rect, _) = ui.allocate_exact_size(vec2(ui.available_width(), 14.0), Sense::hover());
     ui.painter().rect(rect, 7.0, Color32::from_black_alpha(153), Stroke::new(1.0, teal_line()), StrokeKind::Inside);
     let inner = rect.shrink(2.0);

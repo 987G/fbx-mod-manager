@@ -19,6 +19,9 @@ use crate::{Loader, Res, at, choose_fastballx, dialog, read_json};
 /// A zip the page sends may be this long.
 pub const LONGEST: u64 = 2 << 30;
 /// The report that is on the page now.
+/// The new version that is being downloaded, and how much of it is there.
+pub fn fetching() -> Option<(String, f32)> { crate::update::FETCHING.lock().unwrap_or_else(PoisonError::into_inner).clone() }
+
 static REPORT: Mutex<Vec<Item>> = Mutex::new(Vec::new());
 
 fn decoded(text: &str) -> String {

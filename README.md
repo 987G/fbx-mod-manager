@@ -23,22 +23,22 @@ For the Switch version there is [Show Mod Manager](https://github.com/987G/fastb
 3. Close the game and start `FBX Mod Manager.exe`.
 4. If it asks for FastballX, choose the folder that has `FastballX.exe` in it (SETTINGS).
 5. Switch on what you like and press **PLAY**.
-6. With Simulation++: in the game's settings, set **both pitch speed sliders to +5** and save. Without that, pitches don't have their real speed. Hitting gets much harder at real speed: go a difficulty level lower at first, or use +4.
+6. With Real Baseball Overhaul: in the game's settings, set **both pitch speed sliders to +5** and save. Without that, pitches don't have their real speed. Hitting gets much harder at real speed: go a difficulty level lower at first, or use +4.
 
 **Windows warns about an unknown publisher?** The program is not signed, because that costs money every year. Choose
 **More info**, then **Run anyway**. Every release lists a checksum of its zip, and the manager's source is here.
 
-**Your virus scanner complains about `version.dll`?** That belongs to Simulation++ and MUSIC+. It is a library that sits beside the
-game's program in FastballX's folder and is loaded with it, which some scanners don't like in general. Leave Simulation++ off and
+**Your virus scanner complains about `version.dll`?** That belongs to Real Baseball Overhaul and MUSIC+. It is a library that sits beside the
+game's program in FastballX's folder and is loaded with it, which some scanners don't like in general. Leave Real Baseball Overhaul off and
 pick no songs if you don't want that; the other mods don't use it.
 
 ## The mods
 
 | Mod | What it does |
 |---|---|
-| **Simulation++ Beta** | Pitchers throw their real pitches: speed, break, spots and mix. Computer hitters swing and miss like real ones, umpires call the real zone, fielders stand where real ones do, and balls fly off the bat like real ones. In a franchise, young players grow by their potential. Every part has its own switch |
+| **Real Baseball Overhaul Beta** (RBO, was Simulation++) | Pitchers throw their real pitches: speed, break, spots and mix. Computer hitters swing and miss like real ones, umpires call the real zone, fielders stand where real ones do, and balls fly off the bat like real ones. In a franchise, young players grow by their potential. Every part has its own switch |
 | **Equipment+** | Pitchers wear their sleeve and wrist guards on the mound, batters and runners keep their wrist guards on |
-| **Longer Leash** | A starter who is pitching well may stay in for the 8th and 9th innings |
+| **Longer Leash** | A starter who's pitching well can stay in for the 8th and 9th innings. Good for Road to the Show, where you usually get pulled before that unless you have a no-hitter going |
 | **RTTS Equipment Unlocked** | Every piece of Road to the Show equipment is unlocked, in every career |
 
 Game fixes (SETTINGS, on by default): the crowd and the announcers are no longer silent after a Road to the Show debut.
@@ -58,14 +58,14 @@ The mods are all off when you start the manager for the first time. What each pa
 
 - **Your saves:** the manager can make backups of them and put one back (SETTINGS). Make one before you try things out.
 - **After FastballX repairs or updates the game,** the manager puts back the mods that change the game's program, by itself, and tells you. If a mod doesn't fit a new version of FastballX, it stays off and the manager says which.
-- **Rosters:** Simulation++ brings one, Real Rosters 2027. Built on Uzi's rosters, with new ratings, contracts and lineups. Big leaguers' ratings built with MLB Statcast data. Choose it at the top of its card; the game's own is the default. ADD A ROSTER on the page ROSTERS takes one you have
+- **Rosters:** Real Baseball Overhaul brings one, Real Rosters 2027. Built on Uzi's rosters, with new ratings, contracts and lineups. Big leaguers' ratings built with MLB Statcast data. Choose it at the top of its card; the game's own is the default. ADD A ROSTER on the page ROSTERS takes one you have
   downloaded, also from the Switch version; a roster you saved inside the game can't be added. A franchise or career you already started keeps its own roster unless you change it.
 - **Pitches in old saves:** the first time you load a franchise or career with this version, some pitches change to the type the pitcher really throws (a sinker may become a two-seamer). Once you save, that stays, even with Pitch mix off, so copy your save first if you want to keep it as it was.
-- **Real pitching motions:** a download of 120 MB, started with DOWNLOAD THEM on the card of Simulation++. They replace three of the game's animation files; ALL OFF puts your own files back.
-  Franchises and careers you save with the real motions remember them. With Simulation++ off or removed, those pitchers, and that can be most of the league, throw with a standard windup until you switch it on again.
+- **Real pitching motions:** a download of 120 MB, started with DOWNLOAD THEM on the card of Real Baseball Overhaul. They replace three of the game's animation files; ALL OFF puts your own files back.
+  Franchises and careers you save with the real motions remember them. With Real Baseball Overhaul off or removed, those pitchers, and that can be most of the league, throw with a standard windup until you switch it on again.
   In the game's player editor, those pitchers have their own delivery, marked (Pitching++).
-- **RTTS Equipment Unlocked:** the manager makes its files on your PC from your own game when you first switch it on. That takes a minute or two and about 4 GB of free space; about 3 GB stay in use.
-  The slots show plain icons instead of pictures. Turn it off and save a career, and that player's gear slots stay empty; you then have to put the gear on again.
+- **RTTS Equipment Unlocked:** the manager makes its files on your PC from your own game when you first switch it on. That takes a few minutes and about 4 GB of free space; about 3 GB stay in use.
+  The pictures of the gear are made from your game too. Much of it looks white or black in them, because the game only colors it when you wear it. Turn it off and save a career, and that player's gear slots stay empty; you then have to put the gear on again.
 - **Pitch mix:** if the game says that a pitcher's pitch usage doesn't add up to 100% when you save him in the player editor, choose Auto Fix Up.
 - **Going back:** press ALL OFF, which switches the game fixes off too, then delete the manager's folder. Don't delete the folder while a mod is on: the
   original parts of your game are kept in it.

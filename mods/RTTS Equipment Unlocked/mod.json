@@ -1,8 +1,8 @@
 {
  "name": "RTTS Equipment Unlocked",
  "author": "987G",
- "version": "1.0",
- "description": "Every piece of Road to the Show equipment is unlocked, in every career. When you first switch it on, the manager makes the files from your own game: that takes a minute or two and needs about 4 GB of free space. The slots show plain icons instead of pictures.",
+ "version": "1.1",
+ "description": "Every piece of Road to the Show equipment is unlocked, in every career. When you first switch it on, the manager makes the files and the pictures of the gear from your own game: that takes a few minutes, once, and needs about 4 GB of free space.",
  "makes": "equipment",
  "ask_off": "Turn it off and save a career, and that player's gear slots stay empty. You then have to put the gear on again. Turn it off?",
  "originals": {
