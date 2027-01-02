@@ -1,6 +1,6 @@
 # What's in it
 
-FBX Mod Manager 0.8.1, a public beta, for FastballX 0.1.0, 0.1.1 or 0.1.2 and game update 01.018.000.
+FBX Mod Manager 0.8.2, a public beta, for FastballX 0.1.0, 0.1.1 or 0.1.2 and game update 01.018.000.
 
 ## The manager
 
