@@ -1,6 +1,6 @@
 # What's in it
 
-FBX Mod Manager 0.8.2, a public beta, for FastballX 0.1.0, 0.1.1 or 0.1.2 and game update 01.018.000.
+FBX Mod Manager 0.8.3, a public beta, for FastballX 0.1.0, 0.1.1 or 0.1.2 and game update 01.018.000.
 
 ## The manager
 
@@ -78,6 +78,7 @@ The walk-up songs are tested best. A song lasts as long as the game's own music 
 |---|---|
 | Equipment+ 1.1 | Pitchers wear their sleeve and wrist guards on the mound, batters and runners keep their wrist guards on |
 | Longer Leash 1.0 | A starter who's pitching well can stay in for the 8th and 9th innings. Good for Road to the Show, where you usually get pulled before that unless you have a no-hitter going |
+| Two-Way Plays the Field 0.1 | In Road to the Show, your two-way player plays his own position instead of DH in the games before and after he pitches. New, still being tested |
 | RTTS Equipment Unlocked 1.1 | Every piece of Road to the Show equipment is unlocked, in every career. Made on your PC from your own game |
 
 ## Not in it

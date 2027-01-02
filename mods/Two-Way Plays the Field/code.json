@@ -1,0 +1,13 @@
+{
+ "game": "01.018.000",
+ "exe": "mlb26.exe",
+ "patches": [
+  {
+   "name": "two_way_field",
+   "rva": 10265881,
+   "old": "4408e04408f8",
+   "new": "909090909090",
+   "what": "pitching next or having just pitched no longer makes the career player the designated hitter"
+  }
+ ]
+}

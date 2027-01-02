@@ -39,6 +39,7 @@ pick no songs if you don't want that; the other mods don't use it.
 | **Real Baseball Overhaul Beta** (RBO, was Simulation++) | Pitchers have their own velocity, movement, pitch mix and locations. CPU hitters swing and miss at big league rates, umpires call the big league strike zone, fielders use big league positioning, and spin, wind and weather affect the ball. In a franchise, young players develop based on their potential. Every part has its own switch |
 | **Equipment+** | Pitchers wear their sleeve and wrist guards on the mound, batters and runners keep their wrist guards on |
 | **Longer Leash** | A starter who's pitching well can stay in for the 8th and 9th innings. Good for Road to the Show, where you usually get pulled before that unless you have a no-hitter going |
+| **Two-Way Plays the Field** | In Road to the Show, your two-way player plays his own position instead of DH in the games before and after he pitches. New, still being tested |
 | **RTTS Equipment Unlocked** | Every piece of Road to the Show equipment is unlocked, in every career |
 
 Game fixes (SETTINGS, on by default): the crowd and the announcers are no longer silent after a Road to the Show debut.
