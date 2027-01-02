@@ -22,8 +22,9 @@ mod import;
 mod keep;
 mod le90;
 mod made;
+mod menus;
 pub mod motions;
-mod music;
+pub mod music;
 pub mod names;
 mod net;
 mod other;
@@ -135,6 +136,12 @@ pub struct Info {
     /// The files are not in the mod's folder, they are made here from the player's own game: "equipment".
     #[serde(default)]
     pub makes: Option<String>,
+    /// The part of another mod this one belongs to: it goes in and out with that part (menus.rs).
+    #[serde(default)]
+    pub part: Option<String>,
+    /// How many dB louder than the game's own music the mod's library can play a song. More than that would count as none there.
+    #[serde(default)]
+    pub loudest: Option<i32>,
 }
 
 /// Whose file it is, judged by its md5.
@@ -335,7 +342,9 @@ impl Loader {
     }
 
     pub fn info(&self, name: &str) -> Res<Info> {
-        let info: Info = read_json(&self.home.join("mods").join(name).join("mod.json"))?;
+        let mut info: Info = read_json(&self.home.join("mods").join(name).join("mod.json"))?;
+        // our own versions that are not public keep the old folder and its texts: nobody has to see that
+        if names::is(name) { info.name = names::NOW.into(); info.description = names::shown(&info.description).into(); }
         match info.env.keys().find(|key| !SWITCHES.iter().any(|s| key.starts_with(s))) {
             Some(key) => Err(format!("{name} wants to set {key}, which is not one of FastballX's switches.")),
             None => Ok(info),
@@ -684,7 +693,9 @@ impl Loader {
             let before = self.rosters_on(&name)?;
             let want = self.wanted_roster(&name, &self.wishes_now(&name)?)?;
             self.put_roster(&name, want.as_deref())?;
-            return self.parts_on(&name).inspect_err(|_| drop(self.put_roster(&name, before.first().map(String::as_str))));
+            let count = self.parts_on(&name).inspect_err(|_| drop(self.put_roster(&name, before.first().map(String::as_str))))?;
+            self.along_in(&name);
+            return Ok(count);
         }
         let places = self.code(&name)?;
         if !places.is_empty() {
@@ -771,11 +782,15 @@ impl Loader {
     pub fn uninstall(&mut self, name: &str) -> Res<usize> {
         let name = self.pick(name)?;
         if self.by_parts(&name) {
+            self.along_out(&name, &parts::Wishes::new())?;
             let before = self.rosters_on(&name).unwrap_or_default();
             if !before.is_empty() && self.library_there(&name)? {
                 self.put_roster(&name, None)?; // off means the game as it was made; the pick is kept
             }
-            return self.parts_off(&name).inspect_err(|_| drop(self.put_roster(&name, before.first().map(String::as_str))));
+            return self.parts_off(&name).inspect_err(|_| {
+                drop(self.put_roster(&name, before.first().map(String::as_str)));
+                self.along_in(&name);
+            });
         }
         let places = self.code(&name)?;
         if !places.is_empty() {

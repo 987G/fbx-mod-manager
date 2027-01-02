@@ -370,6 +370,10 @@ impl App {
             if mode == "foreign" { note(ui, if places > 0 { "The game's program holds something else at its places. It is left alone." } else { "Something else has changed its files since. They are left alone." }, WARN); }
             if let Some(old) = m["older"].as_str() { note(ui, &format!("The game still has version {old} of it. Switch it off, then on again, to get this one."), WARN); }
             // the choice made most often, before the many parts; only for a mod that brings rosters
+            if crate::advice::has(m, false) {
+                ui.add_space(14.0);
+                if button(ui, &self.runs, "game-settings", "RECOMMENDED GAME SETTINGS", Kind::Ghost, false, true).clicked() { self.show_settings(false); }
+            }
             if has_parts(m) && m["rosters"].is_object() { ui.add_space(14.0); self.roster_row(ui, m); }
             if has_parts(m) && m["motions"].is_object() { ui.add_space(14.0); self.motions_box(ui, m); }
             if has_parts(m) { self.parts_box(ui, m, on); }
@@ -509,7 +513,7 @@ impl App {
             });
             if c["options"].as_array().is_some_and(|all| all.iter().any(|o| o["id"] == "real")) {
                 ui.add_space(8.0);
-                words(ui, "Real Rosters 2027 are built on Uzi's rosters, with new ratings, contracts and lineups.", ABOUT.color(white(0.76)));
+                words(ui, "Real Rosters 2027: updated teams, contracts, lineups and ratings, including about 300 re-rated prospects.", ABOUT.color(white(0.76)));
             }
         });
         if let Some((id, name)) = act { self.pick_roster(m, id, name); }

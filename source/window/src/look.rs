@@ -78,6 +78,7 @@ impl Type {
 
 /// Text in lines of at most `width`; with `rows`, the last one ends in "…" when more would follow.
 pub fn lay(ui: &Ui, text: &str, t: Type, width: f32, rows: Option<usize>) -> Arc<Galley> {
+    let text = &*ps5_mods::names::shown(text);
     let mut job = LayoutJob::single_section(text.to_string(), t.format());
     job.wrap = TextWrapping { max_width: width.max(1.0), max_rows: rows.unwrap_or(usize::MAX), break_anywhere: rows == Some(1), overflow_character: Some('…') };
     ui.fonts_mut(|f| f.layout_job(job))

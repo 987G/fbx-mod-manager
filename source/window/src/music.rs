@@ -11,12 +11,20 @@ use serde_json::{Value, json};
 
 use crate::league::*;
 use crate::look::*;
+use ps5_mods::music::{LEAST, LOUDEST, QUIETEST, SONG, STEP, UNTOUCHED, VOLUME};
+
 use crate::settings::{HINT, Said, field};
 use crate::{App, text, trial};
 
 /// The moments a song can have: its key, its name, and when it plays for a player and for a club.
 const ROLES: [(&str, &str, &str, &str); 4] = [("walkup", "Walk-up", "Plays when he walks up to bat.", ""), ("homer", "Home run", "Plays when he hits one out.", "Plays when the club hits one out. The player's own song comes first, if there is one."),
     ("entrance", "Coming in to pitch", "Plays when he comes in from the bullpen.", ""), ("inning", "Between innings", "", "Plays between innings.")];
+
+/// What a slider belongs to: all songs of a moment, or one song in one list (the key of its place, as the core names it).
+#[derive(Clone, PartialEq)]
+enum Loud { Kind(&'static str), Song { role: &'static str, file: String, place: String } }
+/// Listening here starts this much below full, so that a louder song can be heard as louder without being cut.
+const ROOM: i32 = 20;
 
 #[derive(Clone, PartialEq)]
 enum Who { Rtts, Man(Player) }
@@ -30,9 +38,15 @@ pub struct Music {
     sink: Option<MixerDeviceSink>, player: Option<rodio::Player>, playing: Option<String>, bytes: Option<(String, Arc<[u8]>)>, wish: u64, asked: Option<Instant>,
     /// Where the sound that plays now began.
     offset: f64, saving: bool, next: Option<(String, f64)>,
+    /// The slider that is moved, a moment or a song, and where it stands until it is saved.
+    moved: Option<(Loud, i32)>,
+    /// The slider under the mouse, since when, and what the wheel has turned short of a step.
+    over: Option<(Loud, f64, f32)>,
 }
 type Song = Decoder<Cursor<Arc<[u8]>>>;
 
+/// A volume as the page shows it. A plain number: for the library, a step above 10 is not a dB.
+fn signed(volume: i32) -> String { if volume == 0 { "0".into() } else { format!("{volume:+}") } }
 fn clock(s: f64) -> String { let t = tenths(s); format!("{}:{:02}.{}", t / 600, t / 10 % 60, t % 10) }
 fn tenths(s: f64) -> u64 { (s * 10.0).round().max(0.0) as u64 }
 fn name_of(file: &str) -> &str { if file.to_lowercase().ends_with(".mp3") { &file[..file.len() - 4] } else { file } }
@@ -45,6 +59,24 @@ impl Music {
     fn tell(&mut self, place: &str, said: Said) { (self.place, self.said) = (place.into(), said); }
     fn start(&self, file: &str) -> f64 { self.data.as_ref().and_then(|d| d.raw["starts"][file].as_f64()).unwrap_or(0.0) }
     fn songs(&self) -> Vec<String> { self.data.as_ref().and_then(|d| d.raw["songs"].as_array()).into_iter().flatten().filter_map(|s| s.as_str().map(String::from)).collect() }
+    fn volume(&self, of: &Loud) -> i32 {
+        if let Some((moved, db)) = &self.moved && moved == of { return *db }
+        let Some(d) = &self.data else { return 0 };
+        match of { Loud::Kind(role) => d.raw["kinds"][*role].as_i64().map_or(UNTOUCHED, |db| db as i32), Loud::Song { place, .. } => d.raw["own"][place].as_i64().unwrap_or(0) as i32 }
+    }
+    /// The open song in its list.
+    fn here(&self, role: &str, file: &str) -> Option<Loud> {
+        let role = ROLES.iter().find(|r| r.0 == role)?.0;
+        let key = match &self.man { Some(Who::Rtts) => "rtts".into(), Some(Who::Man(p)) => format!("id:{}|{}", p.number, p.last), None => format!("team:{}", self.club?) };
+        Some(Loud::Song { role, file: file.into(), place: format!("{key}\t{role}\t{file}") })
+    }
+    fn top(&self) -> i32 { self.data.as_ref().and_then(|d| d.raw["loudest"].as_i64()).map_or(LOUDEST, |db| db as i32).max(STEP) }
+    /// What plays on this page gets as much louder or quieter as the song will be in the game.
+    fn sound(&self) {
+        let (Some(p), Some(file)) = (&self.player, &self.playing) else { return };
+        let db = match self.open.as_ref().and_then(|o| self.here(&o.0, file)) { Some(of @ Loud::Song { role, .. }) if VOLUME => (self.volume(&Loud::Kind(role)) + self.volume(&of)).min(self.top()), _ => 0 };
+        p.set_volume(if cfg!(feature = "trial") { 0.0 } else { 10f32.powf((db.min(ROOM) - ROOM) as f32 / 20.0) });
+    }
     fn plays(&self, file: &str) -> bool { self.playing.as_deref() == Some(file) && self.player.as_ref().is_some_and(|p| !p.empty()) }
     fn sounding(&self) -> bool { self.player.as_ref().is_some_and(|p| !p.empty()) }
     fn at(&self) -> f64 { self.player.as_ref().map_or(0.0, |p| ((self.offset + p.get_pos().as_secs_f64()) * 10.0).floor() / 10.0) }
@@ -95,10 +127,10 @@ impl App {
             }
             let Some(sink) = &app.mus.sink else { return };
             let player = rodio::Player::connect_new(sink.mixer());
-            if cfg!(feature = "trial") { player.set_volume(0.0); }
             app.mus.offset = from;
-            player.append(song);
             (app.mus.player, app.mus.playing, app.mus.asked) = (Some(player), Some(file), (!app.running()).then(Instant::now));
+            app.mus.sound();
+            if let Some(player) = &app.mus.player { player.append(song); }
         });
     }
     /// A game that starts while a song plays here ends the song, also one that was not started with the manager's PLAY.
@@ -202,6 +234,7 @@ impl App {
         self.mu_said(ui, "list");
         ui.add_space(14.0);
         let wide = ui.available_width();
+        if VOLUME { self.mu_volumes(ui, wide); ui.add_space(14.0); }
         self.mu_own(ui, wide);
         ui.add_space(14.0);
         words(ui, "CLUBS", HEAD);
@@ -225,6 +258,64 @@ impl App {
         if club.is_some() { self.mu_turn(None, club); }
         if let Some(p) = man { let club = p.club.or(self.mus.club); self.mu_turn(Some(Who::Man(p)), club); }
         ui.spacing_mut().item_spacing.y = 0.0;
+    }
+    /// One slider for each moment.
+    fn mu_volumes(&mut self, ui: &mut Ui, wide: f32) {
+        words(ui, "VOLUME", HEAD);
+        ui.add_space(4.0);
+        for (role, name, ..) in ROLES { self.mu_volume(ui, wide, name, &Loud::Kind(role)); }
+        hint(ui, "At 0, a song is as loud as the game's own music. Open a song to give it a volume of its own.", dim());
+    }
+    /// A name, where it stands, and the slider under both. The line across it is 0.
+    fn mu_volume(&mut self, ui: &mut Ui, wide: f32, name: &str, of: &Loud) {
+        let now = self.mus.volume(of);
+        let (least, top) = (match of { Loud::Kind(_) => QUIETEST, Loud::Song { .. } => SONG }, self.mus.top());
+        let at = ui.cursor().min;
+        let shown = lay(ui, &signed(now), ty(Cut::Bold, 14.0, MINT), wide, Some(1));
+        paint(ui.painter(), at, lay(ui, name, ty(Cut::Body, 15.0, TEXT), wide - shown.size().x - 10.0, Some(1)));
+        paint(ui.painter(), pos2(at.x + wide - shown.size().x, at.y + 1.0), shown);
+        ui.add_space(18.0);
+        let (_, rect) = ui.allocate_space(vec2(wide, 24.0));
+        let key = match of { Loud::Kind(role) => format!("mu-volume:{role}"), Loud::Song { .. } => "mu-volume:song".into() };
+        let r = ui.interact(rect, ui.scope_id().with(&key), if self.busy.is_none() { Sense::click_and_drag() } else { Sense::hover() });
+        let (left, right, y) = (rect.left() + 9.0, rect.right() - 9.0, rect.center().y);
+        let place = |db: i32| left + (right - left) * (db - least) as f32 / (top - least) as f32;
+        let near = |db: f32| (db / STEP as f32).round() as i32 * STEP;
+        let mut to = now;
+        if let Some(p) = r.interact_pointer_pos().filter(|_| r.is_pointer_button_down_on() || r.clicked()) {
+            let x = p.x.clamp(left, right);
+            to = near(least as f32 + (top - least) as f32 * (x - left) / (right - left));
+            r.request_focus();
+        }
+        if r.has_focus() {
+            ui.memory_mut(|m| m.set_focus_lock_filter(r.id, egui::EventFilter { horizontal_arrows: true, ..Default::default() }));
+            to += STEP * ui.input(|i| i.num_presses(egui::Key::ArrowRight) as i32 - i.num_presses(egui::Key::ArrowLeft) as i32);
+        }
+        // The wheel moves the slider, not the page, once the mouse has rested on it: one that only slides past under it stays as it is.
+        if r.hovered() {
+            let now = ui.input(|i| i.time);
+            if self.mus.over.as_ref().is_none_or(|o| o.0 != *of) { self.mus.over = Some((of.clone(), now, 0.0)); }
+            if let Some((_, since, turned)) = &mut self.mus.over && now - *since > 0.25 {
+                *turned += ui.input(|i| i.events.iter().map(|e| match e { egui::Event::MouseWheel { unit: egui::MouseWheelUnit::Point, delta, .. } => delta.y / 50.0, egui::Event::MouseWheel { delta, .. } => delta.y, _ => 0.0 }).sum::<f32>());
+                to += turned.trunc() as i32 * STEP;
+                *turned = turned.fract();
+                ui.input_mut(|i| i.smooth_scroll_delta.y = 0.0);
+            }
+        } else if self.mus.over.as_ref().is_some_and(|o| o.0 == *of) { self.mus.over = None; }
+        let to = to.clamp(least, top);
+        if to != now { self.mus.moved = Some((of.clone(), to)); self.mus.sound(); }
+        let p = ui.painter();
+        p.rect_filled(Rect::from_min_max(pos2(left, y - 2.5), pos2(right, y + 2.5)), 2.5, white(0.14));
+        p.rect_filled(Rect::from_x_y_ranges(left..=place(to), y - 2.5..=y + 2.5), 2.5, MINT);
+        p.vline(place(0), y - 7.0..=y + 7.0, Stroke::new(2.0, white(0.4)));
+        p.circle(pos2(place(to), y), if r.hovered() || r.dragged() { 9.0 } else { 8.0 }, MINT, Stroke::new(2.0, if r.has_focus() { TEXT } else { INK }));
+        trial::seen(ui, &key, rect);
+        // saved once the hand is off it, not at every step
+        if !r.is_pointer_button_down_on() && let Some((moved, db)) = self.mus.moved.take_if(|m| m.0 == *of) {
+            let wish = match &moved { Loud::Kind(role) => json!({"kind": role, "db": db}), Loud::Song { role, file, .. } => json!({"whose": self.mus.whose(), "kind": role, "song": file, "db": db}) };
+            if let Some(d) = &mut self.mus.data { match &moved { Loud::Kind(role) => d.raw["kinds"][*role] = json!(db), Loud::Song { place, .. } => d.raw["own"][place.as_str()] = json!(db) } }
+            self.back.call("music/volume", wish, Box::new(|app, got| if let Err(e) = got { app.mus.tell("list", Said::bad(e)); app.load_music(); }));
+        }
     }
     /// The player's own career stands out above the clubs.
     fn mu_own(&mut self, ui: &mut Ui, wide: f32) {
@@ -327,7 +418,7 @@ impl App {
             if open {
                 egui::Frame::NONE.inner_margin(egui::Margin { left: 14, right: 12, top: 8, bottom: 12 }).show(ui, |ui| {
                     ui.set_width(ui.available_width());
-                    if here { self.mu_start(ui, s); } else { hint(ui, "Put the MP3 back into the songs folder, or remove it here.", WARN); }
+                    if here { self.mu_start(ui, role, s); } else { hint(ui, "Put the MP3 back into the songs folder, or remove it here.", WARN); }
                     self.mu_said(ui, role);
                     ui.add_space(10.0);
                     if button(ui, &self.runs, &format!("mu-off:{role}:{s}"), "REMOVE FROM THIS LIST", Kind::Ghost, true, true).clicked() {
@@ -356,7 +447,7 @@ impl App {
     }
 
     /// The player of the open song: where it starts, for everybody who has it.
-    fn mu_start(&mut self, ui: &mut Ui, file: &str) {
+    fn mu_start(&mut self, ui: &mut Ui, role: &str, file: &str) {
         let (on, start) = (self.mus.plays(file), self.mus.start(file));
         let (_, rect) = ui.allocate_space(vec2(ui.available_width(), 42.0));
         let big = ty(Cut::Body, 32.0, if on { TEXT } else { MINT });
@@ -380,6 +471,17 @@ impl App {
         });
         ui.add_space(8.0);
         words(ui, "Press PLAY, then START HERE at the right place. A song starts there in every list it is in.", HINT);
+        if let Some(of) = self.mus.here(role, file).filter(|_| VOLUME) {
+            ui.add_space(12.0);
+            let wide = ui.available_width();
+            self.mu_volume(ui, wide, "This song's volume here", &of);
+            let Loud::Song { role, .. } = of else { return };
+            let (all, own, top) = (self.mus.volume(&Loud::Kind(role)), self.mus.volume(&of), self.mus.top());
+            let name = ROLES.iter().find(|r| r.0 == role).map_or("", |r| r.1);
+            let sum = all + own;
+            words(ui, &format!("Plays at {}{}: {name} {}, this song {}.", signed(sum.clamp(LEAST, top)), if sum > top { ", the loudest" } else if sum < LEAST { ", the quietest" } else { "" }, signed(all), signed(own)), ty(Cut::Bold, 14.0, TEXT).line(1.3));
+            words(ui, "Only in this list. The same song in another list has its own volume.", HINT);
+        }
     }
 }
 

@@ -42,7 +42,7 @@ impl Loader {
     /// The mods that are no entries of the list: rosters inside another mod, and what is a setting now.
     pub fn hidden(&self) -> Res<std::collections::BTreeSet<String>> {
         let mut out = self.absorbed()?;
-        out.extend(self.mods()?.into_iter().filter(|name| is_old(name) || crate::picture::is_old(name)));
+        out.extend(self.mods()?.into_iter().filter(|name| is_old(name) || crate::picture::is_old(name) || self.is_along(name)));
         Ok(out)
     }
 

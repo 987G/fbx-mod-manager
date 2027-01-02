@@ -25,6 +25,8 @@ const OWN: &str = "PITCHERSLIDE.XBN";
 /// The player editor's list of deliveries. With ours in it the editor shows a pitcher's own motion by name; without it "Generic
 /// Windup 1". A pack may bring it, and for the first pack it is in here, a small pack of its own.
 const NAMES: &str = "FRONTEND/CREATEPLAYER/CREATEPLAYERANIMDEFNS.XML";
+/// The tables of deliveries that the list of names in this program belongs to: real pitching motions 2 and 3.
+const NAMED: [&str; 2] = ["e1eb505f803f8fa3d79a271fb82e7e00", "9e3d665ca69bddeeab372fd5e27f02f9"];
 const NAMES_PACK: &[u8] = include_bytes!("names.fbxmotions");
 /// The finished table of deliveries of the first pack. Its first clips lay where the game's own update file covers them.
 const FAULTY: &str = "0dae628817cd64f23e2919c95bc578ef";
@@ -521,7 +523,8 @@ impl Loader {
             let mut from = pack;
             let head = Head::read(&mut from)?.names()?;
             let table = built.files.iter().find(|(rel, _)| rel == GAME[1]).map(|(_, print)| &print.md5);
-            if table != head.table.as_ref() || built.files.iter().any(|(rel, _)| rel == NAMES) { return Ok(None) }
+            let fits = table == head.table.as_ref() || head.table.as_deref() == Some(NAMED[0]) && table.is_some_and(|t| NAMED.contains(&t.as_str()));
+            if !fits || built.files.iter().any(|(rel, _)| rel == NAMES) { return Ok(None) }
             let Some(item) = head.files.first() else { return Ok(None) };
             let source = self.motion_source(item)?;
             let mut packed = Packed { from: &mut from, blocks: head.blocks.iter(), now: Vec::new(), at: 0 };

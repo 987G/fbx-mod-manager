@@ -9,7 +9,7 @@ use std::path::{Path, PathBuf};
 use serde::{Deserialize, Serialize};
 
 use crate::motions::{self, Quiet, step};
-use crate::{Loader, Res, at, equipment, pack, read_json, sum, write_text};
+use crate::{Loader, Res, at, equipment, menus, pack, read_json, sum, write_text};
 
 const LIST: &str = "made.json";
 
@@ -54,6 +54,18 @@ const ROSTER: Maker = Maker {
     make: |loader, from, folder, _| pack::make(loader, from, folder, &ROSTER_FILES),
 };
 
+pub(crate) const MENU_FILES: [&str; 2] = ["PS5/UI/CREATEPLAYEROPTIONS.PS5_EN", "PS5/UI/FRONTEND/FRONTEND.PS5"];
+const MENUS: Maker = Maker {
+    kind: "menus",
+    version: 1,
+    files: &MENU_FILES,
+    room: 13_000_000,
+    reads: 12_637_952,
+    what: "Putting the new pitches into your game's menus",
+    data: Some(menus::FILE),
+    make: |loader, from, folder, told| menus::make(loader, from, folder, &MENU_FILES, told),
+};
+
 #[derive(Deserialize, Serialize)]
 struct List {
     version: u32,
@@ -67,7 +79,7 @@ struct List {
 fn maker(kind: &str) -> Res<&'static Maker> {
     #[cfg(test)]
     if kind == tests::TRY.kind { return Ok(&tests::TRY) }
-    if let Some(maker) = [&EQUIPMENT, &ROSTER].into_iter().find(|m| m.kind == kind) { Ok(maker) } else { Err("This mod needs a newer FBX Mod Manager.".into()) }
+    if let Some(maker) = [&EQUIPMENT, &ROSTER, &MENUS].into_iter().find(|m| m.kind == kind) { Ok(maker) } else { Err("This mod needs a newer FBX Mod Manager.".into()) }
 }
 
 /// The part of a path that says which drive it is on.
@@ -110,6 +122,15 @@ impl Loader {
 
     fn made_with(&self, maker: &Maker, name: &str) -> Res<String> {
         maker.data.map_or(Ok(String::new()), |file| sum(&self.home.join("mods").join(name).join(file)))
+    }
+
+    /// Whether what is made was made with something else than what its mod holds now.
+    pub(crate) fn made_otherwise(&self, name: &str) -> bool {
+        let with = || -> Option<bool> {
+            let maker = maker(&self.info(name).ok()?.makes?).ok()?;
+            Some(self.made_list(maker)?.data != self.made_with(maker, name).ok()?)
+        };
+        with() == Some(true)
     }
 
     /// Makes them when they are not there at all, or made with something else.

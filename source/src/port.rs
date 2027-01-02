@@ -214,6 +214,8 @@ pub fn act(home: &Path, what: &str, body: &[u8]) -> Option<Res<Value>> {
         "music" => Loader::new(home).and_then(|loader| loader.music_state()),
         "music/pick" => serde_json::from_value::<Whose>(wish["whose"].clone()).map_err(|_| "That is nobody who can have a song.".to_string())
             .and_then(|whose| Loader::new(home)?.music_pick(whose, &text("role"), &serde_json::from_value::<Vec<String>>(wish["songs"].clone()).map_err(|_| "Those are not songs.")?)).map(|()| json!({})),
+        "music/volume" => (if wish["whose"].is_null() { Ok(None) } else { serde_json::from_value::<Whose>(wish["whose"].clone()).map(Some).map_err(|_| "That is nobody who can have a song.".to_string()) })
+            .and_then(|whose| Loader::new(home)?.music_volume(&text("kind"), whose.as_ref(), &text("song"), wish["db"].as_i64().and_then(|db| i32::try_from(db).ok()).unwrap_or(i32::MAX))).map(|()| json!({})),
         "music/start" => Loader::new(home).and_then(|loader| loader.music_start(&text("song"), wish["seconds"].as_f64().unwrap_or(-1.0))).map(|()| json!({})),
         "open" => open(home, &text("what")),
         _ => match what.strip_prefix("import?name=") {

@@ -14,7 +14,7 @@ For the Switch version there is [Show Mod Manager](https://github.com/987G/fastb
 ## What you need
 
 - Windows 10 or 11 (64-bit) and a processor with AVX2.
-- FastballX 0.1.0 or 0.1.1, with the game installed in it (press **Install** there once) and the game's update 01.018.000.
+- FastballX 0.1.0, 0.1.1 or 0.1.2, with the game installed in it (press **Install** there once) and the game's update 01.018.000.
 
 ## Start
 
@@ -36,7 +36,7 @@ pick no songs if you don't want that; the other mods don't use it.
 
 | Mod | What it does |
 |---|---|
-| **Real Baseball Overhaul Beta** (RBO, was Simulation++) | Pitchers throw their real pitches: speed, break, spots and mix. Computer hitters swing and miss like real ones, umpires call the real zone, fielders stand where real ones do, and balls fly off the bat like real ones. In a franchise, young players grow by their potential. Every part has its own switch |
+| **Real Baseball Overhaul Beta** (RBO, was Simulation++) | Pitchers have their own velocity, movement, pitch mix and locations. CPU hitters swing and miss at big league rates, umpires call the big league strike zone, fielders use big league positioning, and spin, wind and weather affect the ball. In a franchise, young players develop based on their potential. Every part has its own switch |
 | **Equipment+** | Pitchers wear their sleeve and wrist guards on the mound, batters and runners keep their wrist guards on |
 | **Longer Leash** | A starter who's pitching well can stay in for the 8th and 9th innings. Good for Road to the Show, where you usually get pulled before that unless you have a no-hitter going |
 | **RTTS Equipment Unlocked** | Every piece of Road to the Show equipment is unlocked, in every career |
@@ -50,7 +50,7 @@ The mods are all off when you start the manager for the first time. What each pa
 - **ROSTERS:** change players in the roster you start new saves with: your changes become a roster of your own, and the one you started from stays as it is. You can also
   change players in a save you already play, and give a Road to the Show career tokens. Those two are new: try them on a save you can spare first.
 - **MUSIC+** (beta): songs of your own for the home club's walk-ups, new pitchers, home runs and between innings. Pick one and it plays; no songs
-  come with it, you use your own MP3 files. The page has one switch for all of them, and it works without Simulation++ too.
+  come with it, you use your own MP3 files. The page has one switch for all of them, and it works without Real Baseball Overhaul too.
 - **SAVE BACKUPS:** the manager copies your saves before the first game with other mods, and whenever you press BACK UP NOW.
 - **ADD A MOD FROM A ZIP, SETS OF MODS, SHARE AS A ZIP:** use mods from others, keep several choices of mods, pass one on.
 
@@ -58,9 +58,9 @@ The mods are all off when you start the manager for the first time. What each pa
 
 - **Your saves:** the manager can make backups of them and put one back (SETTINGS). Make one before you try things out.
 - **After FastballX repairs or updates the game,** the manager puts back the mods that change the game's program, by itself, and tells you. If a mod doesn't fit a new version of FastballX, it stays off and the manager says which.
-- **Rosters:** Real Baseball Overhaul brings one, Real Rosters 2027. Built on Uzi's rosters, with new ratings, contracts and lineups. Big leaguers' ratings built with MLB Statcast data. Choose it at the top of its card; the game's own is the default. ADD A ROSTER on the page ROSTERS takes one you have
+- **Rosters:** Real Baseball Overhaul brings one, Real Rosters 2027. 2027 rosters with updated teams, contracts, lineups and ratings, including about 300 re-rated prospects. Choose it at the top of its card; the game's own is the default. ADD A ROSTER on the page ROSTERS takes one you have
   downloaded, also from the Switch version; a roster you saved inside the game can't be added. A franchise or career you already started keeps its own roster unless you change it.
-- **Pitches in old saves:** the first time you load a franchise or career with this version, some pitches change to the type the pitcher really throws (a sinker may become a two-seamer). Once you save, that stays, even with Pitch mix off, so copy your save first if you want to keep it as it was.
+- **Pitches in old saves:** the first time you load a franchise or career with this version, some pitches change to the type the pitcher throws in the big leagues (a sinker may become a two-seamer). Once you save, that stays, even with Pitch mix off, so copy your save first if you want to keep it as it was.
 - **Real pitching motions:** a download of 120 MB, started with DOWNLOAD THEM on the card of Real Baseball Overhaul. They replace three of the game's animation files; ALL OFF puts your own files back.
   Franchises and careers you save with the real motions remember them. With Real Baseball Overhaul off or removed, those pitchers, and that can be most of the league, throw with a standard windup until you switch it on again.
   In the game's player editor, those pitchers have their own delivery, marked (Pitching++).

@@ -19,6 +19,11 @@ const NOTES: [&str; 7] = ["state.json", "sets.json", "saves-met.json", "apart.js
 
 pub fn is(name: &str) -> bool { name == NOW || name == OLD }
 
+/// A text as the player sees it: never with the old name, also in capitals. For the eye only, never for a folder or a note.
+pub fn shown(text: &str) -> std::borrow::Cow<'_, str> {
+    if text.contains(OLD) || text.contains("SIMULATION++") { text.replace(OLD, NOW).replace("SIMULATION++", "REAL BASEBALL OVERHAUL").into() } else { text.into() }
+}
+
 /// Every key and every text that is exactly this name. Returns whether there was one.
 fn swap(value: &mut Value, from: &str, to: &str) -> bool {
     match value {

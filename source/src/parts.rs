@@ -175,6 +175,9 @@ pub struct Notes {
     /// Mod -> the start of the last game PLAY began in which its library did not report, in seconds since 1970.
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     silent: BTreeMap<String, u64>,
+    /// A mod that belongs to a part (menus.rs) -> what kept it out of the game.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub(crate) left_out: BTreeMap<String, String>,
     /// Mod -> the version whose first PLAY had a backup of the saves.
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     backed_up: BTreeMap<String, String>,
@@ -860,6 +863,7 @@ impl Loader {
                 Some((false, why)) => (Some(why), None),
                 None => (None, None),
             };
+            let remark = remark.or_else(|| self.along_note(&part.id).filter(|_| on));
             Shown { part, on, problem, remark }
         });
         Ok(Some((doc.groups, shown.collect())))
@@ -899,8 +903,14 @@ impl Loader {
         }
         // another form of the roster can belong to these parts
         let rosters = if in_use { (self.wanted_roster(&name, &before)?, self.wanted_roster(&name, &after)?) } else { (None, None) };
+        if in_use && self.along_moves(&name, &before, &after) {
+            drop(self.hold_game_closed()?);
+        }
+        if in_use {
+            self.along_out(&name, &after)?;
+        }
         if rosters.0 != rosters.1 {
-            self.put_roster(&name, rosters.1.as_deref())?;
+            self.put_roster(&name, rosters.1.as_deref()).inspect_err(|_| self.along_in(&name))?;
         }
         let _closed = if move_files { self.hold_game_closed()? } else { None };
         let old = self.state.more.parts.insert(name.clone(), after.clone());
@@ -917,6 +927,7 @@ impl Loader {
                 return Err(e);
             }
             let back = if move_files { self.set_files(&name, &self.wanted_files(&name, &doc, &before)).map(|_| ()) } else { Ok(()) };
+            self.along_in(&name);
             return Err(match back.and_then(|()| self.save()) {
                 _ if e.contains("Nothing was changed") => e,
                 Ok(()) if move_files => format!("{e} Everything is as it was before."),
@@ -926,6 +937,9 @@ impl Loader {
         }
         if move_files {
             let _ = self.note_stamps(&name);
+        }
+        if in_use {
+            self.along_in(&name);
         }
         Ok(along)
     }
@@ -1249,11 +1263,13 @@ impl Loader {
     /// the wishes are written anew.
     pub fn before_play(&mut self) -> Res<()> {
         self.leave_note();
+        self.along_settle();
         self.mend_list()?;
         for name in self.state.installed.keys().filter(|name| !self.state.more.libraries.contains_key(*name)) {
             // a file and its size in the list that do not fit together could stop the game in the middle
             if self.is_moving(name) || !self.sizes_fit(name)? {
-                return Err(format!("The game files of {name} are not complete. Switch {name} off, then on again, before you play."));
+                let card = self.card_of(name);
+                return Err(format!("The game files of {card} are not complete. Switch {card} off, then on again, before you play."));
             }
         }
         for name in self.noted() {

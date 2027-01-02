@@ -545,7 +545,7 @@ impl App {
                     }
                     if button(ui, &self.runs, &format!("set-use:{set}"), "USE", Kind::Mint, true, self.busy.is_none()).clicked() {
                         let set = set.clone();
-                        let off: Vec<String> = self.all_ids().into_iter().filter(|id| v["mods"][id] != true).collect();
+                        let off: Vec<String> = self.all_ids().into_iter().filter(|id| v["mods"][id] == false).collect();
                         next = Next::Then(Box::new(move |app| app.before_off(&off, move |app| { let name = set.clone(); app.job("sets/use", json!({"name": set}), format!("Switching to {set} …"), move |app, r| {
                             let missing: Vec<String> = r["missing"].as_array().into_iter().flatten().filter_map(Value::as_str).map(|id| app.mod_of(id).map_or(id, |m| text(m, "name")).to_string()).collect();
                             if missing.is_empty() { (format!("{name} is in use."), Tone::Plain) } else { (format!("{name} is in use, but {} {} not in your mods any more.", listed(&missing), if missing.len() == 1 { "is" } else { "are" }), Tone::Error) }

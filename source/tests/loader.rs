@@ -904,7 +904,7 @@ fn parts_no_report() {
     assert_eq!(said(), None, "the mod is off");
     r.loader().install(SIM).unwrap();
     look(now);
-    assert!(said().unwrap().starts_with("Simulation++ did not run in the last game. A FastballX update may"));
+    assert!(said().unwrap().starts_with("Real Baseball Overhaul did not run in the last game. A FastballX update may"));
     let ini = r.fbx("simulation.ini").metadata().unwrap().modified().unwrap();
     r.status("version\t1.0\n", 0);
     assert_eq!(said(), None, "a report ends it, whoever started the game");
@@ -2148,4 +2148,22 @@ fn the_new_name_over_an_older_folder() {
     fs::write(&path, doc.replacen("\"1.0\"", "\"0.0.9\"", 1)).unwrap();
     names::settle(&home).unwrap();
     assert!(path.exists() && !home.join("mods").join(names::NOW).exists());
+    // but nobody sees the old name
+    assert_eq!(r.loader().info(SIM).unwrap().name, names::NOW);
+    assert_eq!(names::shown("Simulation++ is on. SIMULATION++"), "Real Baseball Overhaul is on. REAL BASEBALL OVERHAUL");
+}
+
+#[test]
+fn a_set_leaves_mods_alone_that_came_after_it() {
+    let r = Rig::new("setlater");
+    r.loader().install("one").unwrap();
+    r.loader().save_set("mine").unwrap();
+    r.loader().uninstall("one").unwrap();
+    r.add("late", &[("A/Z.BIN", "lateZ")]);
+    r.add("rival", &[("A/X.BIN", "rivlX")]);
+    for name in ["late", "rival"] { r.loader().install(name).unwrap(); }
+    assert_eq!(r.loader().use_set("mine").unwrap(), Vec::<String>::new());
+    // one that can't be on beside a mod of the set has to go; the other is not the set's business
+    assert_eq!(["one", "late", "rival", "two"].map(|name| r.loader().mode(name).unwrap()), [Mode::On, Mode::On, Mode::Off, Mode::Off]);
+    assert_eq!((r.read("X"), r.read("Z")), ("mod1X".into(), "lateZ".into()));
 }

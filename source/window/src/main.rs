@@ -1,6 +1,7 @@
 //! FBX Mod Manager's own window. Everything it does goes through the core (ps5_mods); here is only what is seen and pressed.
 #![windows_subsystem = "windows"]
 
+mod advice;
 mod apart;
 mod back;
 mod frame;
@@ -72,6 +73,7 @@ pub struct App {
     ros: rosters::Rosters,
     mus: music::Music,
     mot: motions::Motions,
+    adv: advice::Advice,
     /// Tried once a start: a newer version of a mod was unzipped over the one that is on.
     renewed: bool,
     held: bool,
@@ -114,9 +116,10 @@ impl App {
             s.animation_time = 0.1;
         });
         let (back, done) = Back::new(home.to_owned(), ctx.clone());
+        let fresh = !home.join("state.json").exists();
         let mut app = App { back, done, runs: Runs::new(ctx), smoke: smoke::Smoke::new(ctx), page: Page::Home, state: json!({"mods": [], "game": {}}), loaded: false, picked: String::new(),
             focus_row: true, top_card: true, busy: None, kept: false, news: None, notes: vec![], noted: BTreeMap::new(), asked: 0, status: ("Reading the mods …".into(), Tone::Busy), ask: None,
-            pictures: HashMap::new(), card_height: 400.0, checked: Instant::now(), checking: false, had_focus: true, home: Default::default(), mot: Default::default(), renewed: false, held: false, retired: false, moved: false, upd: Default::default(), large: Default::default(), pace: None, set: Default::default(), sheet: None, sheet_height: 300.0, ros: Default::default(), mus: Default::default() };
+            pictures: HashMap::new(), card_height: 400.0, checked: Instant::now(), checking: false, had_focus: true, home: Default::default(), mot: Default::default(), adv: advice::Advice::new(fresh), renewed: false, held: false, retired: false, moved: false, upd: Default::default(), large: Default::default(), pace: None, set: Default::default(), sheet: None, sheet_height: 300.0, ros: Default::default(), mus: Default::default() };
         app.look();
         app.read_folder(true); // a first start: nothing works before the folder is known
         app
@@ -191,7 +194,7 @@ impl App {
         self.renew();
         self.code_again();
         self.hold_second();
-        self.offer_motions();
+        self.offers();
     }
 
     /// While the game runs only that is asked, so its files are not read beside it; after it, everything is looked at again.
@@ -358,12 +361,14 @@ impl App {
         let mut items = vec![("nav:home", "HOME", Some(Page::Home)), ("nav:settings", "SETTINGS", Some(Page::Settings)), ("nav:rosters", "ROSTERS", Some(Page::Rosters))];
         if music { items.push(("nav:music", "MUSIC+", Some(Page::Music))); }
         items.extend([("fastballx", "OPEN FASTBALLX", None), ("folder", "OPEN MODS FOLDER", None)]);
-        let small = wide < mark + 40.0 + 700.0 + if music { 140.0 } else { 0.0 };
-        let below = wide < mark + 24.0 + 560.0 + if music { 106.0 } else { 0.0 };
-        let need = 10.0 * items.len() as f32 + 42.0 + items.iter().map(|(_, l, _)| {
+        let room = |small: bool| 10.0 * items.len() as f32 + 42.0 + items.iter().map(|(_, l, _)| {
             let (size, pad, least) = if small { (16.0, 14.0, 96.0) } else { (19.0, 20.0, 130.0) };
             (lay(ui, l, ty(Cut::Head, size, TEXT).spaced(0.03).italic(), f32::INFINITY, None).size().x + 2.0 * pad).max(least)
         }).sum::<f32>();
+        // measured, so that no button ever lies on the logo, whatever its number
+        let small = wide < mark + 24.0 + room(false);
+        let below = wide < mark + 24.0 + room(true);
+        let need = room(small);
         let h = if small { 34.0 } else { 42.0 };
         let place = if below { Rect::from_min_size(start + vec2(0.0, 80.0), vec2(wide, h)) } else { Rect::from_min_size(pos2(start.x + wide - need, start.y + 68.0 - h), vec2(need + 1.0, h)) };
         let mut pressed = None;

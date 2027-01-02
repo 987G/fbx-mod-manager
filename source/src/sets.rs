@@ -159,6 +159,7 @@ impl Loader {
         self.forget_code(|_| true)?;
         // a roster that a version without the choice left behind: its mod is off, so nothing above took it out
         if let Some((name, _)) = self.roster_owner()? && !self.rosters_on(&name)?.is_empty() { self.put_roster(&name, None)?; }
+        self.along_sweep()?;
         self.sweep()?;
         if self.orphan() { self.clear_orphan()?; }
         let _ = self.put_right();
@@ -226,14 +227,17 @@ impl Loader {
         self.write_sets(&all)
     }
 
-    /// Switches everything as in the set: mods it does not know go off. Returns its mods that are not here any more.
+    /// Switches everything as in the set. A mod that came after it stays as it is, unless it can't be on with one of the set. Returns its mods that are not here any more.
     pub fn use_set(&mut self, name: &str) -> Res<Vec<String>> {
         let set = self.sets()?.remove(name).ok_or("That set is not there any more.")?;
         let inside = self.hidden()?;
         let here: Vec<String> = self.mods()?.into_iter().filter(|name| !inside.contains(name)).collect();
         let missing = set.mods.iter().filter(|(id, on)| **on && !here.contains(id) && !inside.contains(*id) && !crate::fixes::is_old(id) && !crate::picture::is_old(id)).map(|(id, _)| id.clone()).collect();
         let fixes = set.fixes.or_else(|| set.mods.iter().find(|(name, _)| crate::fixes::is_old(name)).map(|(_, on)| *on));
-        let mods = here.into_iter().map(|id| { let on = set.mods.get(&id) == Some(&true); (id, on) }).collect();
+        let mods = here.iter().filter_map(|id| match set.mods.get(id) {
+            Some(on) => Some((id.clone(), *on)),
+            None => set.mods.iter().any(|(other, on)| *on && here.contains(other) && self.clash(id, other)).then(|| (id.clone(), false)),
+        }).collect();
         self.reach(&Set { mods, parts: set.parts, roster: set.roster, fixes })?;
         Ok(missing)
     }

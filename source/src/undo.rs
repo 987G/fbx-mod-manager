@@ -16,11 +16,15 @@ const fn known(rel: &'static str, original: &'static str, size: u64, put: &'stat
 const CORE: &str = "PS4/ANIMATION/MLBPITCHINGCORE.XBN";
 const BBS: &str = "PS4/ANIMATION/PITCHERSTREAM.BBS";
 /// Every file that a public version ever put in and that can be turned back. Rosters can't: they write over values.
-pub(crate) const KNOWN: [Known; 10] = [
+pub(crate) const KNOWN: [Known; 13] = [
     known(CORE, "f657e1fcdfff2d577f4cc277e0d4190f", 583_203_504, "d2cd98e1b52e60c796c0ccb9356734f8", How::Clips),
     known(BBS, "3b1fdad83d3e90299a58d7eeca637518", 1_511_288, "e1eb505f803f8fa3d79a271fb82e7e00", How::Styles),
     known(CORE, "f657e1fcdfff2d577f4cc277e0d4190f", 581_755_696, "914299db7f06ea518dad8eaa569a1746", How::Clips),
     known(BBS, "3b1fdad83d3e90299a58d7eeca637518", 1_511_288, "0dae628817cd64f23e2919c95bc578ef", How::Styles),
+    // the real pitching motions 3
+    known(CORE, "f657e1fcdfff2d577f4cc277e0d4190f", 583_442_464, "f702390888c5f106955532585ee84101", How::Clips),
+    known(BBS, "3b1fdad83d3e90299a58d7eeca637518", 1_511_288, "9e3d665ca69bddeeab372fd5e27f02f9", How::Styles),
+    known(CORE, "f657e1fcdfff2d577f4cc277e0d4190f", 583_442_464, "0b34c73ef838ffb2f9438fda7ab7cf9e", How::Clips),
     known("FRONTEND/CREATEPLAYER/CREATEPLAYERANIMDEFNS.XML", "37a6a9bfe5ce73af9e22abd58109f1ff", 308_774, "2b2c62fd0236d43a1e0015692ab747f5", How::Names),
     known("FRONTEND/RTTS/INVENTORYDATA.XML", "5a03d941a39ae8c5bab510b00b7ec723", 165_651, "7ad0027b92b76e0c6d6cb4214ba757c3", How::Rows),
     known("FRONTEND/RTTS/INVQUANTITYDATA.XML", "958299b2363563db3289c29cfd3d571f", 19_695, "af46bc93bceeebf269550243f0dbdb84", How::Rows),

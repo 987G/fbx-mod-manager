@@ -47,7 +47,7 @@ impl App {
         // what a start still has to say stands in the queue before this, and one thing after it
         self.back.call("running", json!({}), Box::new(|app, _| app.back.call("running", json!({}), Box::new(|app, _| {
             if !app.may_offer() { app.mot.offered = false; return } // the next look tries again
-            app.ask("Get the real pitching motions too?", "About 720 big league pitchers then move the way they do in real life. It is a download of 120 MB, needs about 2 GB of free space and takes a minute or two.\n\nFranchises and careers you save with them need Real Baseball Overhaul on. Without it, those pitchers throw with a standard windup.", "DOWNLOAD THEM", |app, yes| {
+            app.ask("Get the real pitching motions too?", "This is probably the biggest upgrade in the whole mod, and it took a ton of work, so please try it out. About 750 big league pitchers throw with their real windup and delivery, and about 500 more have at least their real arm angle and extension.\n\nIt's a 120 MB download, needs about 2 GB of free space and takes a minute or two.\n\nFranchises and careers you save with them need Real Baseball Overhaul on. Without it, those pitchers throw with a standard windup.", "DOWNLOAD THEM", |app, yes| {
                 let _ = std::fs::write(app.back.home.join(OFFERED), json!({"yes": yes}).to_string());
                 if yes { app.get_motions(); }
             });
@@ -57,7 +57,7 @@ impl App {
     /// Not while anything else is being said: the line after an update stays until the player changes something.
     fn may_offer(&self) -> bool {
         let part = |m: &Value| m["parts"].as_array().is_some_and(|all| all.iter().any(|p| p["id"] == "deliveries" && p["on"] == true));
-        self.loaded && self.free() && self.sheet.is_none() && !self.running() && self.mot_idle() && self.upd.news.is_none() && !self.back.home.join(OFFERED).exists()
+        self.quiet() && !self.back.home.join(OFFERED).exists()
             && self.mods().iter().any(|m| m["motions"]["state"] == "none" && text(m, "mode") == "on" && part(m))
     }
 

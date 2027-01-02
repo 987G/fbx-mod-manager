@@ -541,7 +541,7 @@ fn songs_for_players_and_parks() {
     assert!(r.loader().play().is_err()); // no Python here: the start ends after the list
     let list = r.read("fbx/game/music.tsv");
     let song = |name: &str| r.home().join("music/songs").join(name).display().to_string().replace('/', "\\");
-    let has = |key: &str, role: &str, name: &str, start: &str| list.replace('/', "\\").contains(&format!("\n{key}\t{role}\t{}\t{start}\n", song(name)));
+    let has = |key: &str, role: &str, name: &str, start: &str| list.replace('/', "\\").contains(&format!("\n{key}\t{role}\t{}\t{start}\t10\n", song(name)));
     assert!(has("id:12|Cole", "walkup", "Ann - One.mp3", "0") && has("id:12|Cole", "walkup", "Two.MP3", "31.3"), "{list}");
     assert!(has("id:10|Able", "entrance", "Öde.mp3", "0") && has("rtts", "walkup", "Two.MP3", "31.3") && has("team:1", "homer", "Two.MP3", "31.3"), "{list}");
     assert_eq!(list.lines().count(), 6);
@@ -549,6 +549,80 @@ fn songs_for_players_and_parks() {
         assert!(pick(whose, role, songs).is_err());
     }
     assert!(r.act("music/start", json!({"song": "Two.MP3", "seconds": -1})).is_err());
+    // the volume of a moment and of a song: together behind the song's start, and nothing there in the middle
+    let ends = || { assert!(r.loader().play().is_err()); r.read("fbx/game/music.tsv").lines().skip(1).map(|l| { let c: Vec<_> = l.split('\t').collect(); (c[1].to_string(), c[2].ends_with("Two.MP3"), c.get(4).map_or(0, |db| db.parse::<i32>().unwrap())) }).collect::<Vec<_>>() };
+    let loud = |kind: &str, song: &str, db: i32| if song.is_empty() { r.act("music/volume", json!({"kind": kind, "db": db})) } else {
+        // in every list that has the song
+        for (whose, role) in [(json!("rtts"), "walkup"), (json!({"man": man(2)}), "walkup"), (json!({"club": 1}), "homer")] { r.act("music/volume", json!({"whose": whose, "kind": role, "song": song, "db": db}))?; }
+        Ok(json!({}))
+    };
+    let kinds = ["walkup", "homer", "entrance", "inning"];
+    assert!(ends().iter().all(|(_, _, db)| *db == 10), "nobody has touched a slider");
+    loud("walkup", "", 4).unwrap();
+    loud("", "Two.MP3", -6).unwrap();
+    assert!(ends().iter().all(|(role, two, db)| *db == if role == "walkup" { 4 } else { 10 } + if *two { -6 } else { 0 }));
+    loud("walkup", "", 18).unwrap();
+    assert!(loud("", "Two.MP3", 20).unwrap_err().contains("+18"));
+    loud("", "Two.MP3", 18).unwrap();
+    assert!(ends().iter().all(|(role, two, db)| *db == if role == "walkup" || *two { 18 } else { 10 }), "never more than the library takes");
+    loud("", "Two.MP3", 0).unwrap();
+    for role in kinds { loud(role, "", 0).unwrap(); }
+    assert!(ends().iter().all(|(_, _, db)| *db == 0), "0 is a choice, too, and stays one");
+    assert!(r.read("fbx/game/music.tsv").lines().skip(1).all(|l| l.split('\t').count() == 4));
+    // one place: the same file in the other lists stays as it is, also when its start is changed
+    r.act("music/volume", json!({"whose": "rtts", "kind": "walkup", "song": "Two.MP3", "db": 6})).unwrap();
+    r.act("music/start", json!({"song": "Two.MP3", "seconds": 12})).unwrap();
+    assert_eq!(ends().iter().map(|(_, _, db)| *db).filter(|db| *db != 0).collect::<Vec<_>>(), [6]);
+    assert!(r.act("music/volume", json!({"whose": "rtts", "kind": "homer", "song": "Two.MP3", "db": 6})).is_err(), "it is not in that list");
+    // off the list and on again: it starts afresh
+    pick(json!("rtts"), "walkup", json!([])).unwrap();
+    pick(json!("rtts"), "walkup", json!(["Two.MP3"])).unwrap();
+    assert!(ends().iter().all(|(_, _, db)| *db == 0));
+    // what counted for the file everywhere goes to each of its places, and then they part
+    let mut before: serde_json::Value = serde_json::from_str(&r.read("home/music/picks.json")).unwrap();
+    before["louder"] = json!({"Two.MP3": 8});
+    r.put("home/music/picks.json", &before.to_string());
+    let eights = || ends().iter().filter(|(_, two, db)| *two && *db == 8).count();
+    assert_eq!(eights(), 3);
+    r.act("music/volume", json!({"whose": "rtts", "kind": "walkup", "song": "Two.MP3", "db": 0})).unwrap();
+    assert_eq!(eights(), 2);
+    loud("", "Two.MP3", 0).unwrap();
+    r.act("music/start", json!({"song": "Two.MP3", "seconds": 31.3})).unwrap();
+    // a library that takes more says so, and only then the sliders go that far
+    assert!(loud("walkup", "", 40).unwrap_err().contains("+18"));
+    for (says, top) in [(40, 40), (41, 41), (50, 50), (90, 50)] {
+        r.put("home/mods/Real Baseball Overhaul/mod.json", &format!("{{\"name\":\"n\",\"version\":\"1\",\"description\":\"d\",\"loudest\":{says}}}"));
+        assert_eq!(r.act("music", json!({})).unwrap()["loudest"], top);
+        assert!(loud("inning", "", top + 1).is_err());
+    }
+    loud("walkup", "", 40).unwrap();
+    assert!(ends().iter().all(|(role, _, db)| *db == if role == "walkup" { 40 } else { 0 }));
+    r.put("home/mods/Real Baseball Overhaul/mod.json", "{\"name\":\"n\",\"version\":\"1\",\"description\":\"d\",\"loudest\":40}");
+    // a song goes as far up, never past the top together, and far enough down for the loudest moment
+    loud("", "Two.MP3", 40).unwrap();
+    assert!(ends().iter().all(|(role, two, db)| *db == if role == "walkup" || *two { 40 } else { 0 }));
+    loud("", "Two.MP3", -50).unwrap();
+    assert!(ends().iter().all(|(role, two, db)| *db == match (role == "walkup", *two) { (true, true) => -10, (true, false) => 40, (false, true) => -24, _ => 0 }));
+    assert!(loud("", "Two.MP3", -52).is_err() && loud("", "Two.MP3", 42).is_err());
+    loud("", "Two.MP3", 40).unwrap();
+    loud("walkup", "", -12).unwrap();
+    fs::remove_dir_all(r.home().join("mods/Real Baseball Overhaul")).unwrap();
+    assert!(r.act("music", json!({})).unwrap()["own"].as_object().unwrap().iter().all(|(at, db)| *db == if at.ends_with("Two.MP3") { 18 } else { 0 }), "the slider shows what counts");
+    assert!(ends().iter().all(|(role, two, db)| !*two || *db == if role == "walkup" { 6 } else { 18 }));
+    r.put("home/mods/Real Baseball Overhaul/mod.json", "{\"name\":\"n\",\"version\":\"1\",\"description\":\"d\",\"loudest\":40}");
+    loud("", "Two.MP3", 0).unwrap();
+    loud("walkup", "", 40).unwrap();
+    fs::remove_dir_all(r.home().join("mods/Real Baseball Overhaul")).unwrap();
+    assert!(ends().iter().all(|(role, _, db)| *db == if role == "walkup" { 18 } else { 0 }), "back with an older library");
+    // the one slider of the first trial counts for every moment until one of them is moved
+    let mut old: serde_json::Value = serde_json::from_str(&r.read("home/music/picks.json")).unwrap();
+    old.as_object_mut().unwrap().remove("kinds");
+    old["volume"] = json!(6);
+    r.put("home/music/picks.json", &old.to_string());
+    assert!(ends().iter().all(|(_, _, db)| *db == 6));
+    loud("homer", "", -4).unwrap();
+    assert!(ends().iter().all(|(role, _, db)| *db == if role == "homer" { -4 } else { 6 }));
+    assert!(loud("walkup", "", 60).is_err() && r.act("music/volume", json!({"whose": "rtts", "kind": "walkup", "song": "gone.mp3", "db": 2})).is_err() && r.act("music/volume", json!({})).is_err());
     assert_eq!(port::file(&r.home(), "song?name=Two.MP3"), Some(("audio/mpeg", b"mp3".to_vec())));
     assert_eq!(port::file(&r.home(), "song?name=..%2Fpicks.json"), None);
     // without picks the list goes; one of somebody else stays

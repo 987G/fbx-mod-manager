@@ -1,8 +1,8 @@
 {
  "name": "Real Rosters 2027",
  "author": "987G",
- "version": "2.3.0",
- "description": "The 2027 season: players on their real clubs. Built on Uzi's rosters, with new ratings, contracts and lineups. Big leaguers' ratings built with MLB Statcast data. It counts for new franchises and careers; saves you already play keep their players.",
+ "version": "3.0.0",
+ "description": "2027 rosters with updated teams, contracts, lineups and ratings, including about 300 re-rated prospects. It counts for new franchises and careers; saves you already play keep their players.",
  "makes": "roster",
  "originals": {
   "FRONTEND/STATS/PLAYERS.BIN": "ce8c3ffefc5047eb678111aec196db38",

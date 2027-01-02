@@ -1,8 +1,8 @@
 {
  "name": "Real Baseball Overhaul",
- "version": "0.1.6",
+ "version": "0.1.7",
  "author": "987G",
- "description": "The big one: it makes the game play like real baseball. Pitchers, computer hitters, fielders and umpires act like real ones, batted balls fly like real ones, and young players in a franchise grow by their potential. Every part has its own switch. Still a beta.",
+ "description": "Changes pitching, hitting, fielding, umpires and player development, based on big league data. Most parts can be turned off one by one. Still a beta.",
  "groups": [
   {
    "id": "pitching",
@@ -26,7 +26,7 @@
    "id": "pitch_speed",
    "group": "pitching",
    "name": "Pitch speed",
-   "about": "Pitches a pitcher has thrown often enough in the big leagues come as fast as his real ones; all others keep the game's speed. Needs both pitch speed sliders at +5 in the game's settings.",
+   "about": "Each pitch a pitcher has thrown often enough in the big leagues comes at his own velocity; all others keep the game's speed. For it, set both pitch speed sliders in the game to +5.",
    "needs": [],
    "ready": true
   },
@@ -34,7 +34,7 @@
    "id": "pitch_break",
    "group": "pitching",
    "name": "Pitch break",
-   "about": "Each pitch moves like that pitcher's real one. Tired pitchers keep their break.",
+   "about": "Each pitcher has his own movement on each pitch. Tired pitchers keep their break.",
    "needs": [],
    "ready": true
   },
@@ -42,15 +42,25 @@
    "id": "pitch_locations",
    "group": "pitching",
    "name": "Pitch locations",
-   "about": "Computer pitchers aim where they really aim, and miss by as much.",
+   "about": "CPU pitchers aim where they did in 2026, and miss by about as much.",
    "needs": [],
+   "ready": true
+  },
+  {
+   "id": "own_accuracy",
+   "group": "pitching",
+   "name": "Own accuracy",
+   "about": "CPU pitchers with bad control miss by more, and those with good control by less. Without this part, the difference is smaller. New, still being tested.",
+   "needs": [
+    "pitch_locations"
+   ],
    "ready": true
   },
   {
    "id": "pitch_mix",
    "group": "pitching",
    "name": "Pitch mix",
-   "about": "Pitchers have their real pitches and throw each as often as they really do.",
+   "about": "Pitchers have the pitches they threw in 2026 and use each one as often.",
    "needs": [],
    "ready": true
   },
@@ -58,7 +68,7 @@
    "id": "deliveries",
    "group": "pitching",
    "name": "Deliveries",
-   "about": "Pitchers stand at their real spots on the rubber.",
+   "about": "Pitchers stand where they did on the rubber in 2026. The pitching motions themselves are a separate download on this card.",
    "needs": [],
    "ready": true
   },
@@ -66,7 +76,7 @@
    "id": "new_pitches",
    "group": "pitching",
    "name": "New pitches",
-   "about": "New, still being tested. Knuckleballs dance like real ones, Devin Williams throws his Airbender, and position players on the mound lob an Eephus.",
+   "about": "New, still being tested. Adds the Airbender for Devin Williams, a new knuckleball, and the Eephus for position players on the mound. If you switch this off, a pitcher with the Airbender or the Eephus has one pitch fewer until you switch it on again.",
    "needs": [
     "pitch_mix",
     "pitch_break"
@@ -74,10 +84,20 @@
    "ready": true
   },
   {
+   "id": "pitch_menus",
+   "group": "pitching",
+   "name": "New pitches to pick",
+   "about": "You can give a pitcher the Airbender or the Eephus, in the player editor and in Road to the Show. Before you remove the mod, take these two pitches off your pitchers. Without the mod they show as NONE. New, still being tested.",
+   "needs": [
+    "new_pitches"
+   ],
+   "ready": true
+  },
+  {
    "id": "computer_hitters",
    "group": "hitting",
-   "name": "Computer hitters",
-   "about": "Computer batters swing at, take and miss each pitch as often as real hitters do. Works best with Ball flight: without it there are no foul tips, so no strikeouts on them.",
+   "name": "CPU hitters",
+   "about": "CPU batters swing and miss at big league rates, depending on the pitch. A swing at a pitch outside the strike zone only makes contact when the bat gets there, for you and the CPU. Works best with Ball flight: without it there are no foul tips, so no strikeouts on them.",
    "needs": [
     "pitch_locations"
    ],
@@ -87,7 +107,7 @@
    "id": "your_swings",
    "group": "hitting",
    "name": "Your swings",
-   "about": "Hit the ball well and it leaves the bat as hard as your hitter really can. On perfect-perfects his POWER against this pitcher's hand decides how often it's a home run: about 1 in 20 at 25, nearly half at 99. Real players go by their own MLB exit speeds. Needs Ball flight. New, still being tested.",
+   "about": "Exit velocity depends on your hitter. Big leaguers use their own numbers. On perfect-perfects, his POWER against this pitcher's hand decides how often it's a home run: about 1 in 20 at 25, nearly half at 99. Needs Ball flight. New, still being tested.",
    "needs": [
     "ball_flight"
    ],
@@ -102,10 +122,18 @@
    "ready": true
   },
   {
+   "id": "level_moment",
+   "group": "hitting",
+   "name": "Swing timing below All-Star",
+   "about": "Below All-Star, the best moment to swing is the same as on All-Star, and late swings get more time. All-Star and harder levels don't change. New, still being tested.",
+   "needs": [],
+   "ready": true
+  },
+  {
    "id": "ball_flight",
    "group": "hitting",
    "name": "Ball flight",
-   "about": "New, still being tested. Hit balls fly, bounce and roll as they do in real life, with spin, wind and each park's real weather. Works best with Fielders. Runners are still the game's own, so hits and runs are not quite right yet.",
+   "about": "New, still being tested. Spin, wind and the park's weather affect how hit balls fly, bounce and roll. Works best with Fielders. Taking extra bases is still the game's own, so hits and runs are not quite right yet.",
    "needs": [],
    "ready": true
   },
@@ -113,27 +141,35 @@
    "id": "fielding",
    "group": "hitting",
    "name": "Fielders",
-   "about": "New, still being tested. Fielders stand where real ones stand, shift for each batter, and outfielders turn, run and pick the ball up as real ones do.",
+   "about": "New, still being tested. Fielders use big league positioning and shift for each batter. It also changes how outfielders turn, run and pick up the ball.",
    "needs": [
     "ball_flight"
    ],
    "ready": true
   },
   {
+   "id": "timed_catch",
+   "group": "hitting",
+   "name": "Timed catches",
+   "about": "Only in Road to the Show: when a hard ball comes right back at your pitcher, press the button in time and he tries to catch it. New, still being tested.",
+   "needs": [],
+   "ready": true
+  },
+  {
    "id": "baserunning",
    "group": "hitting",
    "name": "Baserunning",
-   "about": "Runners steal and take bases as often as real runners.",
+   "about": "CPU runners steal at big league rates, depending on the runner, the pitcher, the catcher and the situation. New, still being tested.",
    "needs": [
     "ball_flight"
    ],
-   "ready": false
+   "ready": true
   },
   {
    "id": "umpires",
    "group": "hitting",
    "name": "Umpires",
-   "about": "Umpires call the strike zone as real ones do, and challenges use the real zone.",
+   "about": "Umpires call the big league strike zone, and challenges are checked against it.",
    "needs": [],
    "ready": true
   },
@@ -141,7 +177,7 @@
    "id": "development",
    "group": "franchise",
    "name": "Player development and drafts",
-   "about": "New, still being tested. Young players grow by their potential, and draft classes have about as many stars as real ones. For a new franchise. With the game's own roster the league still gets stronger over the years.",
+   "about": "New, still being tested. Young players develop based on their potential, and draft classes have about as many stars as real drafts. For a new franchise. With the game's own roster the league still gets stronger over the years.",
    "needs": [],
    "ready": true
   },
@@ -185,8 +221,10 @@
   "8350dbd7b2266f1d3a61391e630bd528",
   "4c6e7dfcc58fdb9d2e2ad2d91c6085b6",
   "ede4320b4759799f19d24b238790c0e5",
-  "2c6ed0525e8158aba156400a7ff21668"
+  "2c6ed0525e8158aba156400a7ff21668",
+  "fb7dbd2ba5d9d81bccb462628c0228d4"
  ],
+ "loudest": 50,
  "rosters": [
   {
    "id": "real",

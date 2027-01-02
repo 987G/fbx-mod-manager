@@ -1,0 +1,12 @@
+{
+ "name": "New pitches in the menus",
+ "author": "987G",
+ "version": "1.0",
+ "description": "The Airbender and the Eephus in the game's menus. It belongs to the part New pitches to pick of Real Baseball Overhaul.",
+ "makes": "menus",
+ "part": "pitch_menus",
+ "originals": {
+  "PS5/UI/CREATEPLAYEROPTIONS.PS5_EN": "c3c6184aaa8f5c41bd852d940f967068",
+  "PS5/UI/FRONTEND/FRONTEND.PS5": "4bb73c0c88278055281d58a8ef452936"
+ }
+}
