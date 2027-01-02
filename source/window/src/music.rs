@@ -37,7 +37,10 @@ pub struct Music {
     place: String, heights: BTreeMap<String, f32>,
     sink: Option<MixerDeviceSink>, player: Option<rodio::Player>, playing: Option<String>, bytes: Option<(String, Arc<[u8]>)>, wish: u64, asked: Option<Instant>,
     /// Where the sound that plays now began.
-    offset: f64, saving: bool, next: Option<(String, f64)>,
+    offset: f64,
+    /// How long a song is, once it was read; the one that was asked for last; and where the hand holds the bar.
+    lengths: BTreeMap<String, f64>, measured: Option<String>, scrub: Option<f64>,
+    saving: bool, next: Option<Value>,
     /// The slider that is moved, a moment or a song, and where it stands until it is saved.
     moved: Option<(Loud, i32)>,
     /// The slider under the mouse, since when, and what the wheel has turned short of a step.
@@ -57,7 +60,8 @@ impl Music {
         match &self.man { Some(Who::Rtts) => &["walkup", "homer", "entrance"], Some(Who::Man(p)) if p.pos == "P" => &["entrance"], Some(Who::Man(_)) => &["walkup", "homer"], None => &["homer", "inning"] }
     }
     fn tell(&mut self, place: &str, said: Said) { (self.place, self.said) = (place.into(), said); }
-    fn start(&self, file: &str) -> f64 { self.data.as_ref().and_then(|d| d.raw["starts"][file].as_f64()).unwrap_or(0.0) }
+    /// Where a song starts in this list.
+    fn start(&self, role: &str, file: &str) -> f64 { let Some(Loud::Song { place, .. }) = self.here(role, file) else { return 0.0 }; self.data.as_ref().and_then(|d| d.raw["starts"][place].as_f64()).unwrap_or(0.0) }
     fn songs(&self) -> Vec<String> { self.data.as_ref().and_then(|d| d.raw["songs"].as_array()).into_iter().flatten().filter_map(|s| s.as_str().map(String::from)).collect() }
     fn volume(&self, of: &Loud) -> i32 {
         if let Some((moved, db)) = &self.moved && moved == of { return *db }
@@ -106,7 +110,7 @@ impl App {
     /// Plays a song from its start, or from `at`.
     fn play_song(&mut self, file: &str, at: Option<f64>) {
         self.mus.wish += 1;
-        let (mine, from) = (self.mus.wish, at.unwrap_or_else(|| self.mus.start(file)));
+        let (mine, from) = (self.mus.wish, at.unwrap_or_else(|| self.mus.open.as_ref().map_or(0.0, |o| self.mus.start(&o.0, file))));
         let (file, kept) = (file.to_string(), self.mus.bytes.clone().filter(|b| b.0 == file).map(|b| b.1));
         let name = file.clone();
         self.back.beside(move |me| -> Result<(Arc<[u8]>, Song), String> {
@@ -133,6 +137,39 @@ impl App {
             if let Some(player) = &app.mus.player { player.append(song); }
         });
     }
+    /// Reads how long a song is, for its bar. One that can't be read has none.
+    fn measure(&mut self, file: &str) {
+        if self.mus.lengths.contains_key(file) || self.mus.measured.as_deref() == Some(file) { return }
+        self.mus.measured = Some(file.into());
+        let name = file.to_string();
+        self.back.beside(move |me| -> Option<(String, Arc<[u8]>, f64)> {
+            let bytes: Arc<[u8]> = ps5_mods::port::file(&me.home, &format!("song?name={}", crate::settings::encoded(&name)))?.1.into();
+            let n = bytes.len() as u64;
+            let song = std::panic::catch_unwind(|| Decoder::builder().with_data(Cursor::new(bytes.clone())).with_byte_len(n).with_seekable(true).with_hint("mp3").build()).ok()?.ok()?;
+            let long = song.total_duration()?.as_secs_f64();
+            Some((name, bytes, long))
+        }, |app, got| if let Some((file, bytes, long)) = got { if app.mus.playing.is_none() { app.mus.bytes = Some((file.clone(), bytes)); } app.mus.lengths.insert(file, long); });
+    }
+    /// The bar of the open song: drag it, and the song plays from there. The line is where it starts in the game.
+    fn mu_scrub(&mut self, ui: &mut Ui, file: &str, start: f64, now: f64) {
+        self.measure(file);
+        let Some(long) = self.mus.lengths.get(file).copied().filter(|long| *long > 1.0) else { return };
+        let (_, rect) = ui.allocate_space(vec2(ui.available_width(), 26.0));
+        let r = ui.interact(rect, ui.scope_id().with("mu-scrub"), Sense::click_and_drag());
+        let (left, right, y) = (rect.left() + 9.0, rect.right() - 9.0, rect.center().y);
+        let place = |at: f64| left + (right - left) * (at / long).clamp(0.0, 1.0) as f32;
+        if let Some(p) = r.interact_pointer_pos().filter(|_| r.is_pointer_button_down_on() || r.clicked()) {
+            self.mus.scrub = Some(f64::from((p.x.clamp(left, right) - left) / (right - left)) * (long - 1.0));
+        }
+        let at = self.mus.scrub.unwrap_or(now);
+        let p = ui.painter();
+        p.rect_filled(Rect::from_min_max(pos2(left, y - 2.5), pos2(right, y + 2.5)), 2.5, white(0.14));
+        p.rect_filled(Rect::from_x_y_ranges(left..=place(at), y - 2.5..=y + 2.5), 2.5, MINT);
+        p.vline(place(start), y - 9.0..=y + 9.0, Stroke::new(2.0, TEXT));
+        p.circle(pos2(place(at), y), if r.hovered() || r.dragged() { 9.0 } else { 8.0 }, MINT, Stroke::new(2.0, INK));
+        trial::seen(ui, "mu-scrub", rect);
+        if !r.is_pointer_button_down_on() && let Some(to) = self.mus.scrub.take() { self.play_song(file, Some(tenths(to) as f64 / 10.0)); }
+    }
     /// A game that starts while a song plays here ends the song, also one that was not started with the manager's PLAY.
     pub fn watch_music(&mut self, ctx: &eframe::egui::Context) {
         if self.mus.playing.is_none() { return }
@@ -148,20 +185,21 @@ impl App {
         }
     }
     /// Saves where a song starts. It is shown at once and the sound goes on; of quick presses the last one counts.
-    fn set_start(&mut self, file: &str, seconds: f64) -> f64 {
+    fn set_start(&mut self, role: &str, file: &str, seconds: f64) -> f64 {
         let to = tenths(seconds) as f64 / 10.0;
-        if let Some(starts) = self.mus.data.as_mut().and_then(|d| d.raw["starts"].as_object_mut()) { if to > 0.0 { starts.insert(file.into(), json!(to)); } else { starts.remove(file); } }
+        let here = self.mus.here(role, file);
+        if let (Some(Loud::Song { place, .. }), Some(starts)) = (here, self.mus.data.as_mut().and_then(|d| d.raw["starts"].as_object_mut())) { starts.insert(place, json!(to)); }
         self.mus.said = Said::ok(format!("Saved. It starts at {} now.", clock(to)));
         self.mus.place = self.mus.open.as_ref().map_or(String::new(), |o| o.0.clone());
-        self.mus.next = Some((file.into(), to));
+        self.mus.next = Some(json!({"whose": self.mus.whose(), "kind": role, "song": file, "seconds": to}));
         self.save_start();
         to
     }
     fn save_start(&mut self) {
         if self.mus.saving { return }
-        let Some((song, seconds)) = self.mus.next.take() else { return };
+        let Some(wish) = self.mus.next.take() else { return };
         self.mus.saving = true;
-        self.back.call("music/start", json!({"song": song, "seconds": seconds}), Box::new(|app, got| {
+        self.back.call("music/start", wish, Box::new(|app, got| {
             app.mus.saving = false;
             if let Err(e) = got { app.mus.said = Said::bad(e); app.mus.next = None; app.load_music(); } // it stands where the press was
             app.save_start();
@@ -406,7 +444,7 @@ impl App {
         for s in &mine {
             let here = songs.contains(s);
             let open = self.mus.open.as_ref().is_some_and(|o| o.0 == role && o.1 == *s);
-            let end = if !here { "not in the folder".into() } else if open { String::new() } else { if self.mus.start(s) > 0.0 { format!("from {}", clock(self.mus.start(s))) } else { "from the start".into() } };
+            let end = if !here { "not in the folder".into() } else if open { String::new() } else { if self.mus.start(role, s) > 0.0 { format!("from {}", clock(self.mus.start(role, s))) } else { "from the start".into() } };
             let behind = ui.painter().add(Shape::Noop);
             let top = ui.cursor().min;
             let wide = ui.available_width();
@@ -446,31 +484,36 @@ impl App {
         if self.mus.open.as_ref().is_none_or(|o| o.0 != role) { self.mu_said(ui, role); }
     }
 
-    /// The player of the open song: where it starts, for everybody who has it.
+    /// The player of the open song: where it starts in this list.
     fn mu_start(&mut self, ui: &mut Ui, role: &str, file: &str) {
-        let (on, start) = (self.mus.plays(file), self.mus.start(file));
+        let (on, start) = (self.mus.plays(file), self.mus.start(role, file));
+        let shown = self.mus.scrub.unwrap_or(if on { self.mus.at() } else { start });
         let (_, rect) = ui.allocate_space(vec2(ui.available_width(), 42.0));
         let big = ty(Cut::Body, 32.0, if on { TEXT } else { MINT });
-        beside(ui, rect.left(), rect.center().y, &clock(if on { self.mus.at() } else { start }), big, 200.0);
+        beside(ui, rect.left(), rect.center().y, &clock(shown), big, 200.0);
         let x = rect.left() + lay(ui, "00:00.0", big, 300.0, None).size().x + 14.0;
         beside(ui, x, rect.center().y, &if on { format!("starts at {}", clock(start)) } else { "where it starts".into() }, ty(Cut::Body, 14.0, white(0.72)), rect.right() - x);
+        self.mu_scrub(ui, file, start, shown);
         ui.add_space(6.0);
         ui.horizontal(|ui| {
             ui.spacing_mut().item_spacing.x = 6.0;
             if on { if button(ui, &self.runs, "mu-stop", "STOP", Kind::Ghost, true, true).clicked() { self.stop_music(); } }
             else if button(ui, &self.runs, "mu-play", "PLAY", Kind::Mint, true, true).clicked() { self.play_song(file, None); }
-            if button(ui, &self.runs, "mu-here", "START HERE", Kind::Mint, true, on).clicked() { let at = self.mus.at(); self.set_start(file, at); }
+            if button(ui, &self.runs, "mu-here", "START HERE", Kind::Mint, true, on).clicked() { let at = self.mus.at(); self.set_start(role, file, at); }
         });
         ui.add_space(6.0);
-        ui.horizontal(|ui| {
-            ui.spacing_mut().item_spacing.x = 6.0;
-            for by in [-5.0, -0.5, 0.5, 5.0_f64] {
-                let sign = if by > 0.0 { "+" } else { "−" };
-                if button(ui, &self.runs, &format!("mu-by:{by}"), &format!("{sign}{} s", by.abs()), Kind::Ghost, true, true).clicked() { let to = self.set_start(file, start + by); self.play_song(file, Some(to)); }
-            }
-        });
+        for row in [[-5.0, -0.5, -0.1_f64], [0.1, 0.5, 5.0]] {
+            ui.horizontal(|ui| {
+                ui.spacing_mut().item_spacing.x = 6.0;
+                for by in row {
+                    let sign = if by > 0.0 { "+" } else { "−" };
+                    if button(ui, &self.runs, &format!("mu-by:{by}"), &format!("{sign}{} s", by.abs()), Kind::Ghost, true, true).clicked() { let to = self.set_start(role, file, start + by); self.play_song(file, Some(to)); }
+                }
+            });
+            ui.add_space(6.0);
+        }
         ui.add_space(8.0);
-        words(ui, "Press PLAY, then START HERE at the right place. A song starts there in every list it is in.", HINT);
+        words(ui, "Drag the bar or press PLAY, then press START HERE at the right place. The same song in another list has its own start.", HINT);
         if let Some(of) = self.mus.here(role, file).filter(|_| VOLUME) {
             ui.add_space(12.0);
             let wide = ui.available_width();

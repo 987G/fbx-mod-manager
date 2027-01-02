@@ -58,7 +58,11 @@ struct Picks {
     rtts: Roles,
     /// Number of the club -> its park's songs.
     clubs: BTreeMap<String, Roles>,
+    /// Song -> its start wherever it plays: from before 0.8.1. It counts where a place has none of its own.
     starts: BTreeMap<String, f64>,
+    /// Place -> where the song starts there.
+    #[serde(skip_serializing_if = "BTreeMap::is_empty")]
+    begins: BTreeMap<String, f64>,
     /// Moment -> how loud its songs are, in dB.
     kinds: BTreeMap<String, i32>,
     /// Place -> the volume of the song there, added to that of the moment. The same file somewhere else has its own.
@@ -90,6 +94,8 @@ impl Picks {
     fn at(&self, key: &str, role: &str, song: &str, top: i32) -> i32 {
         self.own.get(&place(key, role, song)).or_else(|| self.louder.get(song)).copied().unwrap_or(0).clamp(SONG, top)
     }
+    /// Where a song starts in this place.
+    fn from(&self, key: &str, role: &str, song: &str) -> f64 { self.begins.get(&place(key, role, song)).or_else(|| self.starts.get(song)).copied().unwrap_or(0.0) }
     /// What counted for a file everywhere becomes the own volume of each of its places.
     fn spread(&mut self) {
         if self.louder.is_empty() { return }
@@ -110,6 +116,11 @@ pub enum Whose {
     Rtts,
     Club(usize),
     Man(Man),
+}
+
+impl Whose {
+    /// As the song list names them.
+    fn key(&self) -> String { match self { Whose::Rtts => "rtts".into(), Whose::Club(club) => format!("team:{club}"), Whose::Man(man) => key_of(man) } }
 }
 
 fn is_song(name: &str) -> bool {
@@ -146,7 +157,7 @@ impl Loader {
         let with: BTreeSet<&Man> = picks.players.iter().map(|p| &p.man).collect();
         let mut out = league.view(&league.everyone()?, &with)?;
         out["songs"] = json!(self.songs());
-        out["starts"] = json!(picks.starts);
+        out["starts"] = json!(picks.places().iter().map(|(key, role, song)| (place(key, role, song), picks.from(key, role, song))).collect::<BTreeMap<_, _>>());
         out["kinds"] = json!(KINDS.map(|role| (role, picks.kind(role, self.loudest()))).into_iter().collect::<BTreeMap<_, _>>());
         out["own"] = json!(picks.places().iter().map(|(key, role, song)| (place(key, role, song), picks.at(key, role, song, self.loudest()))).collect::<BTreeMap<_, _>>());
         out["loudest"] = json!(self.loudest());
@@ -181,15 +192,26 @@ impl Loader {
         picks.clubs.retain(|_, songs| !songs.is_empty());
         let there: BTreeSet<String> = picks.places().iter().map(|(key, role, song)| place(key, role, song)).collect();
         picks.own.retain(|at, _| there.contains(at));
+        picks.begins.retain(|at, _| there.contains(at));
         self.save_picks(&picks)
     }
 
-    pub fn music_start(&self, song: &str, seconds: f64) -> Res<()> {
+    /// Where a song of somebody starts in one moment (`whose`), or everywhere.
+    pub fn music_start(&self, kind: &str, whose: Option<&Whose>, song: &str, seconds: f64) -> Res<()> {
         if !self.songs().contains(song) || !(0.0..=LONGEST).contains(&seconds) {
             return Err("A song starts between 0 and 3600 seconds.".into());
         }
         let mut picks = self.picks()?;
-        if seconds == 0.0 { picks.starts.remove(song); } else { picks.starts.insert(song.into(), (seconds * 10.0).round() / 10.0); }
+        let seconds = (seconds * 10.0).round() / 10.0;
+        if let Some(whose) = whose {
+            let key = whose.key();
+            if !picks.places().iter().any(|(k, r, s)| *k == key && r == kind && s == song) { return Err("That song is not in this list any more.".into()) }
+            picks.begins.insert(place(&key, kind, song), seconds);
+        } else {
+            let end = format!("\t{song}");
+            picks.begins.retain(|at, _| !at.ends_with(&end));
+            if seconds == 0.0 { picks.starts.remove(song); } else { picks.starts.insert(song.into(), seconds); }
+        }
         self.save_picks(&picks)
     }
 
@@ -202,7 +224,7 @@ impl Loader {
         if !KINDS.contains(&kind) { return Err("There is no such moment for a song.".into()) }
         picks.spread();
         if let Some(whose) = whose {
-            let key = match whose { Whose::Rtts => "rtts".into(), Whose::Club(club) => format!("team:{club}"), Whose::Man(man) => key_of(man) };
+            let key = whose.key();
             if !picks.places().iter().any(|(k, r, s)| *k == key && r == kind && s == song) { return Err("That song is not in this list any more.".into()) }
             if db == 0 { picks.own.remove(&place(&key, kind, song)); } else { picks.own.insert(place(&key, kind, song), db); }
         } else {
@@ -236,7 +258,7 @@ impl Loader {
             for song in songs {
                 // as loud as the game's own: nothing behind the start, as it always was
                 let loud = match picks.together(key, role, song, top) { 0 => String::new(), db => format!("\t{db}") };
-                out += &format!("{key}\t{role}\t{}\t{}{loud}\n", folder.join(song).display(), picks.starts.get(song).unwrap_or(&0.0));
+                out += &format!("{key}\t{role}\t{}\t{}{loud}\n", folder.join(song).display(), picks.from(key, role, song));
             }
         };
         add("rtts", &picks.rtts);
@@ -264,5 +286,19 @@ impl Loader {
             (true, false) => Ok(()),
             (false, _) => write_text(&path, &format!("{MARK}\n{list}")),
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_start_of_its_own_in_each_list() {
+        let mut p: Picks = serde_json::from_str(r#"{"rtts": {"walkup": ["a.mp3"], "homer": ["a.mp3"]}, "starts": {"a.mp3": 230.8}}"#).unwrap();
+        assert_eq!((p.from("rtts", "walkup", "a.mp3"), p.from("rtts", "homer", "a.mp3")), (230.8, 230.8), "what was set before counts everywhere");
+        p.begins.insert(place("rtts", "homer", "a.mp3"), 0.0);
+        let p: Picks = serde_json::from_str(&serde_json::to_string(&p).unwrap()).unwrap();
+        assert_eq!((p.from("rtts", "walkup", "a.mp3"), p.from("rtts", "homer", "a.mp3")), (230.8, 0.0));
     }
 }

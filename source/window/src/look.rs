@@ -38,6 +38,9 @@ pub fn fonts() -> FontDefinitions {
     let segoe = std::fs::read(folder.join("segoeui.ttf")).ok();
     if let Some(bytes) = segoe { all.font_data.insert("segoe".into(), Arc::new(FontData::from_owned(bytes))); }
     let main = std::fs::read(folder.join("bahnschrift.ttf")).ok();
+    // song titles in Japanese
+    let japanese = ["YuGothR.ttc", "msgothic.ttc"].iter().find_map(|name| std::fs::read(folder.join(name)).ok());
+    if let Some(bytes) = japanese { all.font_data.insert("japanese".into(), Arc::new(FontData::from_owned(bytes))); }
     for (name, weight, width) in [("head", 700.0, 75.0), ("bold", 700.0, 100.0), ("body", 400.0, 100.0)] {
         let mut chain = Vec::new();
         if let Some(bytes) = &main {
@@ -48,6 +51,7 @@ pub fn fonts() -> FontDefinitions {
         }
         if all.font_data.contains_key("segoe") { chain.push("segoe".into()); }
         chain.extend(rest.iter().cloned());
+        if all.font_data.contains_key("japanese") { chain.push("japanese".into()); }
         all.families.insert(FontFamily::Name(name.into()), chain);
     }
     let mut logo = Vec::new();
